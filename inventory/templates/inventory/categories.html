@@ -1,0 +1,24 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, csrf, empty with context %}
+{% block title %}Kategori Barang{% endblock %}
+{% block content %}
+{% call page_header("Kategori Barang", "Pengelompokan barang untuk pelaporan dan analitik.") %}
+  {% if can('items.manage') or can('categories.manage') %}<button class="btn btn-primary" data-modal-open="catModal" data-title="Tambah kategori" data-fill='{"id":"","code":"","name":"","icon":"package","description":""}'><i data-lucide="plus"></i>Tambah kategori</button>{% endif %}
+{% endcall %}
+<div class="grid-cards">
+{% for r in cats %}{% set c = r.c %}
+  <div class="card item-card" style="cursor:default">
+    <div class="flex between items-center"><span class="icon-tile"><i data-lucide="{{ c.icon or 'package' }}"></i></span>{% if not c.active %}{{ badge('Nonaktif') }}{% elif r.low %}{{ badge(r.low ~ ' perlu perhatian','warning','alert-triangle') }}{% else %}{{ badge('Sehat','success','check') }}{% endif %}</div>
+    <div><div class="cell-main" style="font-size:15px">{{ c.name }}</div><div class="cell-sub">{{ c.code }} · {{ c.description or 'Tanpa deskripsi' }}</div></div>
+    <div class="stat-grid" style="grid-template-columns:1fr 1fr"><div class="stat"><b>{{ r.total_items }}</b><span>Barang</span></div><div class="stat"><b>{{ r.value|rupiah(True) }}</b><span>Nilai stok</span></div></div>
+    <div class="flex gap-1"><a class="btn btn-secondary btn-sm" href="{{ url_for('inventory.items', category=c.id) }}"><i data-lucide="list"></i>Lihat barang</a>
+    {% if can('items.manage') or can('categories.manage') %}<button class="btn btn-ghost btn-sm" data-modal-open="catModal" data-title="Ubah kategori" data-fill='{{ {"id": c.id, "code": c.code, "name": c.name, "icon": c.icon or "package", "description": c.description or ""}|tojson|forceescape }}'><i data-lucide="pencil"></i>Ubah</button>
+    <form method="post" action="{{ url_for('inventory.category_delete', cid=c.id) }}" data-confirm="{{ 'Kategori berisi barang; status akan diubah aktif/nonaktif.' if r.total_items else 'Hapus kategori ' ~ c.name ~ '?' }}" data-danger="1">{{ csrf() }}<button class="btn btn-ghost btn-sm" type="submit"><i data-lucide="trash-2"></i></button></form>{% endif %}</div>
+  </div>
+{% endfor %}
+</div>
+<div class="modal" id="catModal" role="dialog" aria-modal="true"><form class="modal-card" method="post" action="{{ url_for('inventory.category_save') }}">{{ csrf() }}<input type="hidden" name="id">
+  <div class="modal-head"><strong data-modal-title>Kategori</strong><button type="button" class="btn btn-ghost btn-sm btn-icon" data-modal-close aria-label="Tutup"><i data-lucide="x"></i></button></div>
+  <div class="modal-body form-grid"><div class="field col-4"><label>Kode *</label><input class="input" name="code" required maxlength="20"></div><div class="field col-8"><label>Nama *</label><input class="input" name="name" required maxlength="120"></div><div class="field col-12"><label>Ikon (nama Lucide)</label><input class="input" name="icon" placeholder="package"></div><div class="field col-12"><label>Deskripsi</label><input class="input" name="description" maxlength="255"></div></div>
+  <div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div></form></div>
+{% endblock %}

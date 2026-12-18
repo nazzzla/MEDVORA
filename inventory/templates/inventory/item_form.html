@@ -1,0 +1,30 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, field, select, csrf with context %}
+{% block title %}{{ 'Ubah Barang' if item else 'Tambah Barang' }}{% endblock %}
+{% block content %}
+{% set v = (form if form else None) %}
+{% macro val(n, d='') %}{{ (v.get(n) if v else (item[n] if item and item[n] is not none else d)) }}{% endmacro %}
+{% call page_header('Ubah barang: ' ~ item.name if item else 'Tambah barang', 'Kode barang dibuat otomatis. Syarat parameter: safety stock ≤ stok minimum ≤ stok maksimum.') %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.items') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+{% endcall %}
+<form method="post" class="card card-pad" novalidate>
+  {{ csrf() }}
+  <div class="form-grid">
+    {{ field('name','Nama barang', val('name'), required=True, errors=errors, cls='col-8') }}
+    {% if item %}<div class="field col-4"><label>Kode barang</label><input class="input" value="{{ item.code }}" disabled></div>{% else %}<div class="field col-4"><label>Kode barang</label><input class="input" value="Otomatis (BRG-xxxx)" disabled></div>{% endif %}
+    {{ select('category_id','Kategori', cats|map(attribute='id')|zip(cats|map(attribute='name'))|list, val('category_id'), required=True, errors=errors, cls='col-4', blank='Pilih kategori') }}
+    {{ select('kind','Jenis', ['Medis','Nonmedis'], val('kind','Medis'), errors=errors, cls='col-4') }}
+    {{ field('unit','Satuan', val('unit'), required=True, errors=errors, cls='col-4', placeholder='Pcs, Box, Vial, Botol…') }}
+    {{ field('brand','Merek / produsen', val('brand'), cls='col-4') }}
+    {{ field('barcode','Barcode', val('barcode'), errors=errors, cls='col-4', hint='Kosongkan untuk dibuat otomatis.') }}
+    {{ select('supplier_id','Supplier utama', sups|map(attribute='id')|zip(sups|map(attribute='name'))|list, val('supplier_id'), cls='col-4', blank='— Tidak ditentukan —') }}
+    {{ field('unit_price','Harga satuan (Rp)', val('unit_price','0'), 'number', required=True, errors=errors, cls='col-4', attrs='min="0" step="1"') }}
+    {{ field('min_stock','Stok minimum', val('min_stock','0'), 'number', errors=errors, cls='col-4', attrs='min="0"', hint='Di bawah angka ini status Menipis.') }}
+    {{ field('safety_stock','Safety stock', val('safety_stock','0'), 'number', errors=errors, cls='col-4', attrs='min="0"', hint='Di bawah angka ini status Kritis.') }}
+    {{ field('max_stock','Stok maksimum', val('max_stock','0'), 'number', errors=errors, cls='col-4', attrs='min="0"', hint='Di atas angka ini status Overstock.') }}
+    <div class="field col-12"><label for="f_description">Deskripsi</label><textarea class="input" id="f_description" name="description" maxlength="500">{{ val('description') }}</textarea></div>
+    <div class="col-12"><label class="check"><input type="checkbox" name="has_expiry" {{ 'checked' if (v and v.get('has_expiry')) or (not v and (not item or item.has_expiry)) }}> Barang memiliki tanggal kedaluwarsa (FEFO). Jika tidak dicentang, FIFO digunakan.</label></div>
+  </div>
+  <div class="flex gap-2 mt-3" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.items') }}">Batal</a><button class="btn btn-primary" type="submit"><i data-lucide="save"></i>Simpan</button></div>
+</form>
+{% endblock %}

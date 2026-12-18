@@ -1,0 +1,17 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, csrf, stepper with context %}
+{% block title %}{{ r.number }}{% endblock %}
+{% block content %}
+{% call page_header(r.number, 'Penerimaan barang · ' ~ r.receipt_date|fdate) %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.receipts') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+  {% if r.status=='Draft' and (can('receipts.manage') or can('po.receive')) %}<form method="post" action="{{ url_for('inventory.receipt_confirm', receipt_id=r.id) }}" data-confirm="Konfirmasi penerimaan {{ r.number }}? Stok akan bertambah.">{{ csrf() }}<button class="btn btn-primary"><i data-lucide="check-check"></i>Konfirmasi</button></form>{% endif %}
+  {% if r.status in ('Draft','Confirmed') and can('transactions.cancel') %}<button class="btn btn-danger-soft" data-modal-open="cancelModal"><i data-lucide="ban"></i>Batalkan</button>{% endif %}
+{% endcall %}
+<div class="bento">
+  <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Informasi</h3>{{ status_badge(r.status) }}</div>
+    <dl class="dl"><dt>Supplier</dt><dd>{{ r.supplier.name if r.supplier else '—' }}</dd><dt>Purchase order</dt><dd>{% if r.po %}<a href="{{ url_for('inventory.po_detail', po_id=r.po.id) }}">{{ r.po.number }}</a>{% else %}—{% endif %}</dd><dt>Lokasi</dt><dd>{{ r.warehouse.name }}</dd><dt>Surat jalan</dt><dd>{{ r.delivery_note or '—' }}</dd><dt>Penerima</dt><dd>{{ r.received_by.full_name if r.received_by else '—' }}</dd><dt>Dikonfirmasi</dt><dd>{{ r.confirmed_at|fdate(True) if r.confirmed_at else '—' }}</dd><dt>Catatan</dt><dd>{{ r.notes or '—' }}</dd><dt>Total nilai</dt><dd><strong>{{ r.total_value|rupiah }}</strong></dd></dl></div>
+  <div class="card span-8"><div class="card-head"><h3>Rincian barang</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Kedaluwarsa</th><th class="r">Jumlah</th><th class="r">Harga</th><th class="r">Subtotal</th><th>Kondisi</th></tr></thead><tbody>
+  {% for d in r.details %}<tr><td><div class="cell-main">{{ d.item.name }}</div><div class="cell-sub">{{ d.item.code }}</div></td><td class="mono">{{ d.batch_no }}</td><td>{{ d.expiry_date|fdate if d.expiry_date else '—' }}</td><td class="r num">{{ d.quantity }} {{ d.item.unit }}</td><td class="r num">{{ d.unit_cost|rupiah }}</td><td class="r num">{{ (d.quantity*d.unit_cost)|rupiah }}</td><td>{{ status_badge(d.condition) }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% if can('transactions.cancel') %}<div class="modal" id="cancelModal"><form class="modal-card" method="post" action="{{ url_for('inventory.receipt_cancel', receipt_id=r.id) }}">{{ csrf() }}<div class="modal-head"><strong>Batalkan penerimaan</strong></div><div class="modal-body"><p class="muted small mb-2">Transaksi terkonfirmasi tidak dihapus; sistem membuat jurnal pembalik pada ledger. Pembatalan ditolak jika stok sudah terpakai.</p><div class="field"><label>Alasan *</label><input class="input" name="reason" required maxlength="200"></div></div><div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Tutup</button><button class="btn btn-danger" type="submit">Batalkan penerimaan</button></div></form></div>{% endif %}
+{% endblock %}

@@ -1,0 +1,35 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, badge, empty, csrf with context %}
+{% block title %}MEDVORA Insights{% endblock %}
+{% block content %}
+{% call page_header("MEDVORA Insights", "Rekomendasi berbasis aturan dan rumus transparan dari data transaksi nyata. Bukan AI/machine learning dan bukan pengganti penilaian petugas.") %}{% endcall %}
+<div class="alert info mb-3"><i data-lucide="calculator"></i><div>Pemakaian rata-rata dihitung dari <strong>pengeluaran klinis {{ window }} hari terakhir</strong>; minimal {{ min_tx }} transaksi pada ≥ {{ min_days }} hari berbeda, selain itu ditandai “data terbatas”. Reorder point = pemakaian harian × lead time + safety stock.</div></div>
+<div class="bento">
+ <div class="card kpi span-3"><div class="top"><span class="ic"><i data-lucide="heart-pulse"></i></span></div><div class="value">{{ health.score }}%</div><div class="label">Skor kesehatan persediaan</div><div class="desc">Porsi barang berstatus Aman</div></div>
+ <div class="card kpi span-3"><div class="top"><span class="ic danger"><i data-lucide="siren"></i></span></div><div class="value">{{ health.high_risk }}</div><div class="label">Risiko stockout tinggi</div><div class="desc">Stok lebih cepat habis dari lead time</div></div>
+ <div class="card kpi span-3"><div class="top"><span class="ic info"><i data-lucide="zap"></i></span></div><div class="value">{{ health.fast }}</div><div class="label">Fast-moving</div><div class="desc">Kontribusi nilai pemakaian tertinggi</div></div>
+ <div class="card kpi span-3"><div class="top"><span class="ic warn"><i data-lucide="snail"></i></span></div><div class="value">{{ health.slow }}</div><div class="label">Slow-moving</div><div class="desc">Nilai tertahan: {{ value_total|rupiah(True) }} (usable)</div></div>
+
+ <div class="span-8" style="display:flex;flex-direction:column;gap:14px">
+  <div class="flex between items-center"><h3>Rekomendasi tindakan ({{ cards|length }})</h3><div class="flex gap-1">{% for p in ['Tinggi','Sedang','Rendah'] %}{{ badge(p ~ ' · ' ~ counts[p], 'danger' if p=='Tinggi' else 'warning' if p=='Sedang' else 'info') }}{% endfor %}</div></div>
+  {% for c in cards %}<div class="card insight {{ c.priority }}"><div class="flex between items-center gap-2"><div class="flex items-center gap-1">{{ badge(c.priority,'danger' if c.priority=='Tinggi' else 'warning' if c.priority=='Sedang' else 'info') }}</div><span class="chip">{{ c.kind.replace('_',' ') }}</span></div>
+   <div><strong style="font-size:15px;font-family:var(--font-head)">{{ c.title }}</strong><p class="muted mt-1">{{ c.explanation }}</p></div>
+   <div class="stat-grid">{% for l,v in c.data %}<div class="stat"><b style="font-size:15px">{{ v }}</b><span>{{ l }}</span></div>{% endfor %}</div>
+   <div class="sum-box"><span class="small muted">Tindakan disarankan</span><div style="font-weight:600">{{ c.action }}</div></div>
+   <details><summary><i data-lucide="calculator" style="width:15px;height:15px"></i> Lihat perhitungan</summary><div class="calc">{{ c.calc }}</div></details>
+   <div class="flex gap-1 wrap"><a class="btn btn-secondary btn-sm" href="{{ url_for(c.link[0], **c.link[1]) }}">Buka terkait</a>{% if c.item %}<a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.item_detail', item_id=c.item.id) }}" data-drawer="{{ url_for('inventory.item_detail', item_id=c.item.id) }}" data-title="{{ c.item.name }}">Lihat barang</a>{% endif %}</div></div>
+  {% else %}{{ empty('Tidak ada rekomendasi','Kondisi persediaan tidak memerlukan tindakan saat ini.', 'sparkles') }}{% endfor %}
+ </div>
+ <div class="span-4" style="display:flex;flex-direction:column;gap:18px">
+  <div class="card card-pad"><h3>Barang paling berisiko</h3><p class="muted small mb-2">Days of stock (stok tersedia ÷ pemakaian harian) terendah</p><div class="prio-list">{% for r in risk[:6] %}<a class="prio-row" href="{{ url_for('inventory.item_detail', item_id=r.item.id) }}"><div class="grow"><strong>{{ r.item.name }}</strong><span>{{ r.A }} {{ r.item.unit }} · {{ '%.1f'|format(r.adc) }}/hari · lead time {{ r.lead }} hr</span></div>{{ badge(('%.0f hr'|format(r.dsr)), 'danger' if r.risk=='Tinggi' else 'warning' if r.risk=='Sedang' else 'success') }}</a>{% else %}<span class="muted small">Belum ada data pemakaian memadai.</span>{% endfor %}</div></div>
+  <div class="card card-pad"><h3>Fast-moving</h3><div class="prio-list mt-1">{% for r in fast %}<div class="prio-row"><div class="grow"><strong>{{ r.item.name }}</strong><span>{{ r.consumed }} {{ r.item.unit }} / {{ r.window }} hr</span></div><span class="num small">{{ r.cons_value|rupiah(True) }}</span></div>{% else %}<span class="muted small">—</span>{% endfor %}</div></div>
+  <div class="card card-pad"><h3>Slow-moving</h3><div class="prio-list mt-1">{% for r in slow %}<div class="prio-row"><div class="grow"><strong>{{ r.item.name }}</strong><span>{{ r.U }} {{ r.item.unit }} usable · {{ 'tanpa pemakaian' if not r.adc else ('%.1f'|format(r.adc) ~ '/hari') }}</span></div></div>{% else %}<span class="muted small">—</span>{% endfor %}</div></div>
+ </div>
+ <div class="card span-12">
+  <form method="post">{{ csrf() }}
+  <div class="card-head"><div><h3>Daftar pengadaan yang disarankan ({{ proc|length }})</h3><p>Kuantitas = stok maksimum − posisi stok (tersedia + PO berjalan − permintaan disetujui yang belum dialokasikan).</p></div>{% if can('pr.manage') and proc %}<button class="btn btn-primary btn-sm" type="submit"><i data-lucide="file-plus"></i>Buat purchase request dari pilihan</button>{% endif %}</div>
+  <div class="table-wrap"><table class="table"><thead><tr>{% if can('pr.manage') %}<th style="width:36px"><input type="checkbox" aria-label="Pilih semua" onclick="document.querySelectorAll('.pick').forEach(c=>c.checked=this.checked)"></th>{% endif %}<th>Barang</th><th class="r">Tersedia</th><th class="r">Dalam PO</th><th class="r">Pemakaian/hari</th><th class="r">Lead time</th><th class="r">ROP</th><th class="r">Hari stok</th><th class="r">Saran qty</th><th>Status</th></tr></thead><tbody>
+  {% for r in proc %}<tr>{% if can('pr.manage') %}<td><input class="pick" type="checkbox" name="item_id" value="{{ r.item.id }}" aria-label="Pilih {{ r.item.name }}"></td>{% endif %}<td><div class="cell-main">{{ r.item.name }}</div><div class="cell-sub">{{ r.item.code }}{% if r.insufficient %} · data pemakaian terbatas{% endif %}</div></td><td class="r num">{{ r.A }}</td><td class="r num">{{ r.po_out or '—' }}</td><td class="r num">{{ '%.1f'|format(r.adc) if r.adc else '—' }}</td><td class="r num">{{ r.lead }} hr</td><td class="r num">{{ r.rop }}</td><td class="r num">{{ '%.1f'|format(r.dsr) if r.dsr is not none else '—' }}</td><td class="r num"><b>{{ r.rec_qty }}</b> {{ r.item.unit }}</td><td>{{ status_badge(r.status) }}</td></tr>
+  {% else %}<tr><td colspan="10">{{ empty('Tidak ada kebutuhan pengadaan','Seluruh barang berada di atas titik pemesanan ulang atau sudah tercakup PO.', 'check-circle-2') }}</td></tr>{% endfor %}</tbody></table></div></form></div>
+</div>
+{% endblock %}

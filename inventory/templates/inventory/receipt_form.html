@@ -1,0 +1,44 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf with context %}
+{% block title %}Penerimaan Baru{% endblock %}
+{% macro line(row={}) %}
+<tr>
+  <td style="min-width:230px"><select class="input" name="item_id" data-item required><option value="">Pilih barang</option>{% for it in items %}<option value="{{ it.id }}" data-price="{{ it.unit_price|int }}" data-unit="{{ it.unit }}" data-expiry="{{ 1 if it.has_expiry else 0 }}" {{ 'selected' if row.get('item_id')|string==it.id|string }}>{{ it.code }} · {{ it.name }}</option>{% endfor %}</select></td>
+  <td><input class="input" name="batch_no" value="{{ row.get('batch_no','') }}" placeholder="No. batch" required style="min-width:120px"></td>
+  <td><input class="input" type="number" name="quantity" data-q min="1" value="{{ row.get('quantity','') }}" required style="width:90px"> <span class="tiny muted" data-unit></span></td>
+  <td><input class="input" type="number" name="unit_cost" data-p min="0" value="{{ row.get('unit_cost','') }}" style="width:120px"></td>
+  <td><input class="input" type="date" name="expiry_date" data-exp value="{{ row.get('expiry_date','') }}"></td>
+  <td><select class="input" name="condition" style="width:100px"><option {{ 'selected' if row.get('condition')!='Rusak' }}>Baik</option><option {{ 'selected' if row.get('condition')=='Rusak' }}>Rusak</option></select></td>
+  <td class="r num nowrap" data-sub>Rp 0</td>
+  <td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-remove aria-label="Hapus baris"><i data-lucide="trash-2"></i></button></td>
+</tr>
+{% endmacro %}
+{% block content %}
+{% set f = prefill.form if prefill else {} %}
+{% call page_header("Penerimaan barang baru", "Catat barang yang diterima, lengkap dengan nomor batch dan tanggal kedaluwarsa.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.receipts') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<form method="post" class="bento" id="rcForm">
+  {{ csrf() }}
+  <div class="card card-pad span-12"><div class="form-grid">
+    <div class="field col-3"><label>Tanggal penerimaan *</label><input class="input" type="date" name="receipt_date" value="{{ f.get('receipt_date', today_date.isoformat()) }}" max="{{ today_date.isoformat() }}" required></div>
+    <div class="field col-3"><label>Purchase order (opsional)</label><select class="input" name="po_id" id="poSel" onchange="if(this.value)location.href='?po_id='+this.value;else location.href='?'"><option value="">Tanpa PO</option>{% for p in pos %}<option value="{{ p.id }}" {{ 'selected' if po and po.id==p.id }}>{{ p.number }} · {{ p.supplier.name }}</option>{% endfor %}</select></div>
+    <div class="field col-3"><label>Supplier</label><select class="input" name="supplier_id"><option value="">—</option>{% for s in sups %}<option value="{{ s.id }}" {{ 'selected' if (po and po.supplier_id==s.id) or f.get('supplier_id')|string==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+    <div class="field col-3"><label>Lokasi tujuan *</label><select class="input" name="warehouse_id" required>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if f.get('warehouse_id')|string==w.id|string or (not f and w.code=='GP') }}>{{ w.name }}</option>{% endfor %}</select></div>
+    <div class="field col-4"><label>No. surat jalan</label><input class="input" name="delivery_note" value="{{ f.get('delivery_note','') }}" maxlength="60"></div>
+    <div class="field col-8"><label>Catatan</label><input class="input" name="notes" value="{{ f.get('notes','') }}" maxlength="255"></div>
+  </div></div>
+  {% if po and not prefill %}<div class="alert info span-12"><i data-lucide="shopping-cart"></i><div>Baris diisi dari sisa PO <strong>{{ po.number }}</strong>. Anda dapat mengubah jumlah untuk penerimaan sebagian; nomor batch dan tanggal kedaluwarsa wajib diisi sesuai barang fisik.</div></div>{% endif %}
+  <div class="card span-12" data-lines>
+    <div class="card-head"><div><h3>Rincian barang</h3><p>Barang berkedaluwarsa wajib memiliki tanggal kedaluwarsa setelah tanggal penerimaan.</p></div><button class="btn btn-secondary btn-sm" type="button" data-add-line><i data-lucide="plus"></i>Tambah baris</button></div>
+    <div class="table-wrap"><table class="lines"><thead><tr><th>Barang</th><th>Batch</th><th>Jumlah</th><th>Harga satuan</th><th>Kedaluwarsa</th><th>Kondisi</th><th class="r">Subtotal</th><th></th></tr></thead>
+      <tbody>
+      {% if prefill and prefill.rows %}{% for r in prefill.rows %}{{ line(r) }}{% endfor %}
+      {% elif po %}{% for d in po.details if d.quantity > d.received_qty %}{{ line({'item_id': d.item_id, 'quantity': d.quantity - d.received_qty, 'unit_cost': d.unit_price|int}) }}{% endfor %}{% endif %}
+      </tbody></table>
+      <template>{{ line() }}</template></div>
+    <div class="flex between items-center" style="padding:14px 20px;border-top:1px solid var(--border)"><span class="muted"><span data-count>0</span> baris · <span data-totalqty>0</span> unit</span><strong style="font-size:17px">Total: <span data-total>Rp 0</span></strong></div>
+  </div>
+  <input type="hidden" name="allow_over" value="0">
+  <div class="span-12 flex gap-2" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.receipts') }}">Batal</a><button class="btn btn-secondary" type="submit" name="action" value="draft"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" type="submit" name="action" value="confirm" data-confirm-btn><i data-lucide="check-check"></i>Simpan &amp; konfirmasi</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>document.getElementById('rcForm').addEventListener('submit',e=>{const b=e.submitter;if(b&&b.value==='confirm'&&!e.target._ok){e.preventDefault();MV.confirm('Konfirmasi penerimaan? Stok dan ledger akan bertambah dan transaksi tidak dapat diubah (hanya dapat dibatalkan dengan jurnal pembalik).').then(ok=>{if(ok){e.target._ok=true;e.target.requestSubmit(b);}});}});</script>{% endblock %}

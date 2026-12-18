@@ -1,0 +1,12 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge with context %}
+{% block title %}Profil Saya{% endblock %}
+{% block content %}
+{% call page_header("Profil Saya", "Informasi akun dan hak akses Anda di MEDVORA.") %}{% endcall %}
+<div class="bento">
+  <div class="card card-pad span-4"><div class="flex items-center gap-2"><span class="avatar" style="width:56px;height:56px;font-size:20px">{{ current_user.initials }}</span><div><h3>{{ current_user.full_name }}</h3><div class="muted">{{ current_user.role.name }}</div></div></div>
+    <dl class="dl mt-3"><dt>Username</dt><dd>{{ current_user.username }}</dd><dt>Email</dt><dd>{{ current_user.email }}</dd><dt>Unit</dt><dd>{{ current_user.department.name if current_user.department else 'Semua unit' }}</dd><dt>Login terakhir</dt><dd>{{ current_user.last_login|fdate(True) if current_user.last_login else '-' }}</dd></dl></div>
+  <div class="card card-pad span-8"><h3>Hak akses peran</h3><p class="muted small mt-1">{{ current_user.role.description }}</p>
+    <div class="flex wrap gap-1 mt-2">{% for p in role_perms %}<span class="chip">{{ p }}</span>{% endfor %}</div></div>
+</div>
+{% endblock %}

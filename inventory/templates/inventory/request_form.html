@@ -1,0 +1,22 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf with context %}
+{% block title %}Permintaan Baru{% endblock %}
+{% macro line(row={}) %}
+<tr><td style="min-width:300px"><select class="input" name="item_id" data-item required><option value="">Pilih barang</option>{% for it in items %}<option value="{{ it.id }}" data-unit="{{ it.unit }}" {{ 'selected' if row.get('item_id')|string==it.id|string }}>{{ it.code }} · {{ it.name }}</option>{% endfor %}</select></td>
+<td><input class="input" type="number" name="quantity" data-q min="1" value="{{ row.get('quantity','') }}" required style="width:110px"> <span class="tiny muted" data-unit></span></td>
+<td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-remove aria-label="Hapus baris"><i data-lucide="trash-2"></i></button></td></tr>
+{% endmacro %}
+{% block content %}
+{% call page_header("Permintaan barang baru", "Pilih barang dan jumlah yang dibutuhkan unit Anda.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.requests') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<form method="post" class="bento">
+  {{ csrf() }}
+  <div class="card card-pad span-12"><div class="form-grid">
+    <div class="field col-4"><label>Unit peminta *</label>{% if current_user.role.key=='unit' %}<input class="input" value="{{ current_user.department.name }}" disabled><input type="hidden" name="department_id" value="{{ current_user.department_id }}">{% else %}<select class="input" name="department_id" required><option value="">Pilih unit</option>{% for d in depts %}<option value="{{ d.id }}" {{ 'selected' if form.get('department_id')|string==d.id|string }}>{{ d.name }}</option>{% endfor %}</select>{% endif %}</div>
+    <div class="field col-4"><label>Prioritas</label><select class="input" name="priority">{% for p in ['Rendah','Normal','Tinggi','Urgen'] %}<option {{ 'selected' if form.get('priority','Normal')==p }}>{{ p }}</option>{% endfor %}</select></div>
+    <div class="field col-4"><label>Dibutuhkan pada</label><input class="input" type="date" name="needed_date" min="{{ today_date.isoformat() }}" value="{{ form.get('needed_date','') }}"></div>
+    <div class="field col-12"><label>Catatan</label><input class="input" name="notes" maxlength="255" value="{{ form.get('notes','') }}"></div></div></div>
+  <div class="card span-12" data-lines><div class="card-head"><h3>Barang diminta</h3><button class="btn btn-secondary btn-sm" type="button" data-add-line><i data-lucide="plus"></i>Tambah baris</button></div>
+    <div class="table-wrap"><table class="lines"><thead><tr><th>Barang</th><th>Jumlah</th><th></th></tr></thead><tbody>{% for r in rows %}{{ line(r) }}{% endfor %}</tbody></table><template>{{ line() }}</template></div></div>
+  <div class="span-12 flex gap-2" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.requests') }}">Batal</a><button class="btn btn-secondary" name="action" value="draft" type="submit"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" name="action" value="submit" type="submit"><i data-lucide="send"></i>Ajukan permintaan</button></div>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, pagination, badge with context %}
+{% block title %}Purchase Order{% endblock %}
+{% block content %}
+{% set LBL = {'Pending Approval':'Menunggu Persetujuan','Approved':'Disetujui','Ordered':'Dipesan','Partially Received':'Diterima Sebagian','Received':'Diterima Lengkap','Cancelled':'Dibatalkan','Draft':'Draft'} %}
+{% call page_header("Purchase Order", "Pantau PO dari draft hingga barang diterima. PO terlambat ditandai otomatis dari ETA.") %}
+  <div class="seg"><a class="{{ 'on' if view=='kanban' }}" href="?{{ qs(v='kanban') }}"><i data-lucide="kanban"></i>Kanban</a><a class="{{ 'on' if view!='kanban' }}" href="?{{ qs(v='table') }}"><i data-lucide="table"></i>Tabel</a></div>
+  {% if can('po.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.po_new') }}"><i data-lucide="plus"></i>Buat PO</a>{% endif %}
+{% endcall %}
+<div class="card mb-3"><form class="filters" method="get" style="border:0" data-autosubmit><input type="hidden" name="v" value="{{ view }}"><div class="field grow"><label>Cari nomor PO</label><div class="input-group"><i data-lucide="search"></i><input class="input" name="q" value="{{ args.get('q','') }}" placeholder="PO-…"></div></div>
+  <div class="field"><label>Supplier</label><select class="input" name="supplier"><option value="">Semua</option>{% for s in sups %}<option value="{{ s.id }}" {{ 'selected' if args.get('supplier')|string==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+  {% if view!='kanban' %}<div class="field"><label>Status</label><select class="input" name="status"><option value="">Semua</option>{% for c in columns %}<option value="{{ c }}" {{ 'selected' if args.get('status')==c }}>{{ LBL[c] }}</option>{% endfor %}</select></div>{% endif %}
+  <button class="btn btn-primary btn-sm" type="submit">Terapkan</button></form></div>
+{% if view == 'kanban' %}
+<div class="kanban">{% for c in columns %}{% set cards = board[c] %}
+  <div class="kcol"><div class="kcol-head"><span>{{ LBL[c] }}</span><span class="chip">{{ cards|length }}</span></div>
+  {% for p in (cards[:limit_done] if c in ('Received','Cancelled') else cards) %}<a class="kcard" href="{{ url_for('inventory.po_detail', po_id=p.id) }}"><div class="flex between items-center"><span class="mono"><b>{{ p.number }}</b></span>{% if p.is_late %}{{ badge('Terlambat','danger','alarm-clock') }}{% endif %}</div><div class="small mt-1">{{ p.supplier.name }}</div><div class="flex between small muted mt-1"><span>{{ p.details|length }} item</span><span class="num">{{ p.total|rupiah(True) }}</span></div>{% if p.eta_date %}<div class="tiny muted mt-1">ETA {{ p.eta_date|fdate }}</div>{% endif %}
+    {% if p.status in ('Ordered','Partially Received') %}{% set tq = p.details|sum(attribute='quantity') %}{% set rq = p.details|sum(attribute='received_qty') %}<div class="progress mt-1"><span style="width:{{ (rq/tq*100)|round|int if tq else 0 }}%"></span></div>{% endif %}</a>
+  {% else %}<div class="muted small center" style="padding:16px">Kosong</div>{% endfor %}
+  {% if c in ('Received','Cancelled') and cards|length > limit_done %}<div class="tiny muted center">+{{ cards|length - limit_done }} lainnya — gunakan tampilan tabel</div>{% endif %}</div>{% endfor %}</div>
+{% else %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>PO</th><th>Supplier</th><th>Tanggal</th><th>ETA</th><th class="r">Item</th><th class="r">Nilai</th><th>Penerimaan</th><th>Status</th></tr></thead><tbody>
+{% for p in page.items %}{% set tq = p.details|sum(attribute='quantity') %}{% set rq = p.details|sum(attribute='received_qty') %}<tr class="link-row" data-href="{{ url_for('inventory.po_detail', po_id=p.id) }}" tabindex="0"><td class="mono"><a href="{{ url_for('inventory.po_detail', po_id=p.id) }}">{{ p.number }}</a></td><td>{{ p.supplier.name }}</td><td>{{ p.order_date|fdate }}</td><td>{{ p.eta_date|fdate if p.eta_date else '—' }} {% if p.is_late %}{{ badge('Terlambat','danger') }}{% endif %}</td><td class="r num">{{ p.details|length }}</td><td class="r num">{{ p.total|rupiah }}</td><td style="min-width:120px"><div class="progress"><span style="width:{{ (rq/tq*100)|round|int if tq else 0 }}%"></span></div><div class="tiny muted">{{ rq }} / {{ tq }}</div></td><td>{{ status_badge(p.status) }}</td></tr>
+{% else %}<tr><td colspan="8">{{ empty('PO tidak ditemukan','', 'shopping-cart') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>{% endif %}
+{% endblock %}

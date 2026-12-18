@@ -1,0 +1,28 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, csrf with context %}
+{% block title %}API & Sistem{% endblock %}
+{% block content %}
+{% call page_header("API & Sistem", "Status modul, database, dan REST API MEDVORA. Semua status berasal dari pengujian nyata pada server ini.") %}
+<button class="btn btn-primary" id="runTest" type="button"><i data-lucide="activity"></i>Uji API sekarang</button>{% endcall %}
+<div class="bento">
+ <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Modul MEDVORA</h3><span class="status-dot"></span></div><dl class="dl"><dt>Versi</dt><dd>{{ version }}</dd><dt>Mode</dt><dd>{{ 'Standalone / demo' if demo_mode else 'Standalone' }}</dd><dt>Basis URL</dt><dd class="mono" style="word-break:break-all">{{ request.host_url }}inventory</dd><dt>API</dt><dd class="mono">/api/inventory</dd></dl></div>
+ <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Database</h3><span class="status-dot {{ '' if db_ok else 'bad' }}"></span></div><dl class="dl"><dt>Status</dt><dd>{{ badge('Query uji berhasil','success','check') if db_ok else badge('Gagal','danger','x') }}</dd><dt>Koneksi</dt><dd class="mono">{{ db_url }}</dd></dl><p class="muted small mt-2">Status diuji dengan perintah <span class="mono">SELECT 1</span> saat halaman ini dibuka.</p></div>
+ <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Akses API</h3><span class="status-dot {{ '' if api_key_set else 'off' }}"></span></div>
+  <p>{{ badge('API key terkonfigurasi','success','key-round') if api_key_set else badge('API key belum dikonfigurasi','neutral','circle-dashed') }}</p>
+  <p class="muted small mt-2">Akses lewat sesi login selalu tersedia sesuai peran. Untuk skrip/klien eksternal, set <span class="mono">MEDVORA_API_KEY</span> lalu kirim header <span class="mono">X-API-Key</span>. Nilai kunci tidak pernah ditampilkan.</p></div>
+ <div class="card card-pad span-6"><h3>Uji endpoint dari browser</h3><p class="muted small mb-2">Hasil di bawah adalah respons nyata server ini.{% if last_test %} Uji sukses terakhir: <strong>{{ last_test }}</strong>.{% endif %}</p>
+  <div class="flex gap-1 wrap mb-2">{% for e in endpoints if e[0]=='GET' and '{' not in e[1] %}<button class="btn btn-secondary btn-sm ep" type="button" data-ep="{{ e[1] }}"><span class="method GET">GET</span>{{ e[1].replace('/api/inventory','') or '/' }}</button>{% endfor %}</div>
+  <div id="epStatus" class="small muted mb-1">Belum ada pengujian pada sesi ini.</div><pre class="json-view" id="epOut">Pilih endpoint untuk melihat respons.</pre></div>
+ <div class="card card-pad span-6"><h3>Contoh pemakaian API</h3><p class="muted small mb-2">Dari terminal, dengan API key yang sudah diset di server:</p><pre class="json-view" style="max-height:none">curl -H "X-API-Key: $MEDVORA_API_KEY" \
+  {{ request.host_url }}api/inventory/items</pre>
+  <p class="muted small mt-2">Respons: <span class="mono">{"success": true, "data": ..., "meta": ...}</span>. Dokumentasi lengkap ada di <span class="mono">docs/api.md</span>.</p></div>
+ <div class="card span-12"><div class="card-head"><h3>Daftar endpoint REST API</h3></div><div class="table-wrap"><table class="table"><thead><tr><th>Metode</th><th>Endpoint</th><th>Autentikasi</th><th>Deskripsi</th><th>Parameter</th></tr></thead><tbody>{% for m,p,a,d,q in endpoints %}<tr><td><span class="method {{ m }}">{{ m }}</span></td><td class="mono">{{ p }}</td><td>{{ a }}</td><td>{{ d }}</td><td class="mono tiny">{{ q }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}
+{% block scripts %}<script>
+async function ep(url){const st=document.getElementById('epStatus'),out=document.getElementById('epOut');st.textContent='Memanggil '+url+' …';const t0=performance.now();
+ try{const r=await fetch(url,{headers:{Accept:'application/json'}});const j=await r.json();const ms=Math.round(performance.now()-t0);st.innerHTML=`<b style="color:${r.ok?'var(--success)':'var(--danger)'}">HTTP ${r.status}</b> · ${ms} ms · ${url}`;out.textContent=JSON.stringify(j,null,2).slice(0,6000);
+  if(r.ok&&url.endsWith('/health'))MV.fetchJSON('/inventory/integration/record-test',{method:'POST',body:{}});return r.ok;}catch(e){st.innerHTML='<b style="color:var(--danger)">Gagal</b> — '+e;out.textContent='Tidak ada respons.';return false;}}
+document.querySelectorAll('.ep').forEach(b=>b.onclick=()=>ep(b.dataset.ep));
+document.getElementById('runTest').onclick=async()=>{const ok=await ep('/api/inventory/health');MV.toast(ok?'API merespons dengan benar.':'API tidak merespons.',ok?'success':'danger');};
+</script>{% endblock %}

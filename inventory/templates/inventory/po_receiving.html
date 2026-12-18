@@ -1,0 +1,12 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, badge with context %}
+{% block title %}Penerimaan Pengadaan{% endblock %}
+{% block content %}
+{% call page_header("Penerimaan Pengadaan", "Daftar PO yang menunggu kedatangan barang. Mulai penerimaan langsung dari sini.") %}{% endcall %}
+<div class="bento">
+  <div class="card span-8"><div class="card-head"><div><h3>PO menunggu penerimaan</h3><p>Diurutkan berdasarkan ETA terdekat</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>PO</th><th>Supplier</th><th>ETA</th><th class="r">Sisa unit</th><th>Status</th><th></th></tr></thead><tbody>
+  {% for p in pos %}<tr><td class="mono"><a href="{{ url_for('inventory.po_detail', po_id=p.id) }}">{{ p.number }}</a></td><td>{{ p.supplier.name }}</td><td>{{ p.eta_date|fdate if p.eta_date else '—' }} {% if p.is_late %}{{ badge('Terlambat','danger','alarm-clock') }}{% endif %}</td><td class="r num">{{ p.outstanding_qty|num }}</td><td>{{ status_badge(p.status) }}</td><td><a class="btn btn-primary btn-sm" href="{{ url_for('inventory.receipt_new', po_id=p.id) }}"><i data-lucide="package-plus"></i>Terima</a></td></tr>
+  {% else %}<tr><td colspan="6">{{ empty('Tidak ada PO menunggu', 'Semua PO aktif sudah diterima atau belum dipesan.', 'package-check') }}</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card span-4"><div class="card-head"><h3>Penerimaan terakhir</h3></div><div class="card-body"><div class="prio-list">{% for r in recent %}<a class="prio-row" href="{{ url_for('inventory.receipt_detail', receipt_id=r.id) }}"><span class="ic" style="background:var(--accent-bg);color:var(--accent-fg)"><i data-lucide="package-check"></i></span><div><strong>{{ r.number }}</strong><span>{{ r.po.number if r.po else '' }} · {{ r.receipt_date|fdate }}</span></div></a>{% else %}<span class="muted small">Belum ada penerimaan.</span>{% endfor %}</div></div></div>
+</div>
+{% endblock %}

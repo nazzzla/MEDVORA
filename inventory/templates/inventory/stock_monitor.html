@@ -1,0 +1,45 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, badge, empty, pagination, stock_bar with context %}
+{% block title %}Monitoring Stok{% endblock %}
+{% block content %}
+{% call page_header("Monitoring Stok", "Posisi stok per barang atau per batch di seluruh rumah sakit dan per lokasi.") %}
+  <div class="seg"><a class="{{ 'on' if level=='item' }}" href="?{{ qs(level='item', page=None) }}">Per barang</a><a class="{{ 'on' if level=='batch' }}" href="?{{ qs(level='batch', page=None) }}">Per batch</a></div>
+{% endcall %}
+<div class="flex gap-1 wrap mb-3">
+  {% for s in statuses %}<a class="chip" style="text-decoration:none;{{ 'outline:2px solid var(--primary)' if args.get('status')==s }}" href="?{{ qs(status=(None if args.get('status')==s else s), page=None) }}">{{ s }} <b>{{ counts.get(s,0) }}</b></a>{% endfor %}
+</div>
+<div class="card">
+  <form class="filters" method="get" data-autosubmit>
+    <input type="hidden" name="level" value="{{ level }}">
+    <div class="field grow"><label for="q">Cari</label><div class="input-group"><i data-lucide="search"></i><input class="input" id="q" name="q" value="{{ args.get('q','') }}" placeholder="Nama, kode, barcode{{ ', nomor batch' if level=='batch' }}"></div></div>
+    <div class="field"><label for="warehouse_id">Lokasi</label><select class="input" id="warehouse_id" name="warehouse_id" {{ 'disabled' if locked }}><option value="">Semua lokasi</option>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if wid==w.id }}>{{ w.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="category">Kategori</label><select class="input" id="category" name="category"><option value="">Semua</option>{% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if args.get('category')|string==c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="kind">Jenis</label><select class="input" id="kind" name="kind"><option value="">Semua</option>{% for k in ['Medis','Nonmedis'] %}<option {{ 'selected' if args.get('kind')==k }}>{{ k }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="supplier">Supplier</label><select class="input" id="supplier" name="supplier"><option value="">Semua</option>{% for s in sups %}<option value="{{ s.id }}" {{ 'selected' if args.get('supplier')|string==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="status">Status</label><select class="input" id="status" name="status"><option value="">Semua</option>{% for s in statuses %}<option {{ 'selected' if args.get('status')==s }}>{{ s }}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="filter"></i>Terapkan</button><a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.stock_monitor', level=level) }}">Reset</a>
+    {% if saved_filter and not request.query_string %}<a class="btn btn-secondary btn-sm" href="?{{ saved_filter }}"><i data-lucide="bookmark"></i>Filter tersimpan</a>{% endif %}
+    <button class="btn btn-ghost btn-sm" type="button" data-save-filter="stock" title="Simpan filter"><i data-lucide="bookmark-plus"></i></button>
+  </form>
+  {% if locked %}<div class="alert info" style="margin:12px 16px"><i data-lucide="lock"></i><div>Sebagai Petugas Unit, Anda hanya melihat stok unit Anda.</div></div>{% endif %}
+  <div class="table-wrap">
+  {% if level == 'item' %}
+  <table class="table"><thead><tr><th>Barang</th><th>Kategori</th><th class="r">{{ 'Fisik (lokasi)' if wid else 'Fisik' }}</th><th class="r">Tersedia (RS)</th><th>Posisi vs batas</th><th class="r">Dalam PO</th><th>Status</th></tr></thead><tbody>
+  {% for r in page.items %}{% set it=r.item %}
+  <tr class="link-row" data-drawer="{{ url_for('inventory.item_detail', item_id=it.id) }}" data-title="{{ it.name }}" tabindex="0">
+    <td><div class="cell-main">{{ it.name }}</div><div class="cell-sub">{{ it.code }} · {{ it.unit }}</div></td><td>{{ it.category.name }}</td>
+    <td class="r num">{{ r.sc.P|num }}</td><td class="r num"><b>{{ r.s.A|num }}</b>{% if r.s.Q or r.s.E or r.s.R %}<div class="cell-sub">{% if r.s.Q %}karantina {{ r.s.Q }} {% endif %}{% if r.s.E %}kedaluwarsa {{ r.s.E }} {% endif %}{% if r.s.R %}alokasi {{ r.s.R }}{% endif %}</div>{% endif %}</td>
+    <td style="min-width:190px">{{ stock_bar(r.s.A, it.min_stock, it.max_stock) }}</td><td class="r num">{{ r.po|num if r.po else '—' }}</td><td>{{ status_badge(r.s.status) }}</td></tr>
+  {% else %}<tr><td colspan="7">{{ empty('Tidak ada data stok', 'Tidak ada barang yang sesuai dengan filter.', 'search-x') }}</td></tr>{% endfor %}</tbody></table>
+  {% else %}
+  <table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Lokasi</th><th>Kedaluwarsa</th><th class="r">Fisik</th><th class="r">Tersedia</th><th class="r">Nilai</th><th>Status</th></tr></thead><tbody>
+  {% for r in page.items %}{% set b=r.bal %}
+  <tr><td><a class="cell-main" href="{{ url_for('inventory.item_detail', item_id=b.item_id) }}">{{ b.item.name }}</a><div class="cell-sub">{{ b.item.code }}</div></td><td class="mono">{{ b.batch.batch_no }}</td><td>{{ b.warehouse.name }}</td>
+    <td>{% if b.batch.expiry_date %}{{ b.batch.expiry_date|fdate }}<div class="cell-sub">{{ b.batch.days_left() }} hari · {{ r.cls }}</div>{% else %}—{% endif %}</td>
+    <td class="r num">{{ b.quantity }}</td><td class="r num">{{ b.available }}</td><td class="r num">{{ (b.quantity*b.batch.unit_cost)|rupiah }}</td><td>{{ status_badge(r.status) }}</td></tr>
+  {% else %}<tr><td colspan="8">{{ empty('Tidak ada batch', 'Tidak ada batch yang sesuai dengan filter.', 'search-x') }}</td></tr>{% endfor %}</tbody></table>
+  {% endif %}
+  </div>
+  {{ pagination(page) }}
+</div>
+{% endblock %}

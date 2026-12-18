@@ -1,0 +1,22 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, csrf, stepper with context %}
+{% block title %}{{ t.number }}{% endblock %}
+{% block content %}
+{% macro act(name, label, ic, cls, msg) %}<form method="post" action="{{ url_for('inventory.transfer_action', transfer_id=t.id) }}" data-confirm="{{ msg }}">{{ csrf() }}<input type="hidden" name="action" value="{{ name }}"><button class="btn {{ cls }}"><i data-lucide="{{ ic }}"></i>{{ label }}</button></form>{% endmacro %}
+{% call page_header(t.number, t.source.name ~ ' → ' ~ t.dest.name) %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.transfers') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+  {% if t.status=='Draft' and can('transfers.manage') %}{{ act('prepare','Siapkan & reservasi','package-check','btn-primary','Reservasi stok untuk distribusi ini?') }}{% endif %}
+  {% if t.status=='Siap Dikirim' and can('transfers.manage') %}{{ act('dispatch','Kirim barang','truck','btn-primary','Kirim barang? Stok lokasi asal akan berkurang dan tercatat dalam perjalanan.') }}{% endif %}
+  {% if t.status=='Dalam Perjalanan' and can('transfers.receive') %}{{ act('receive','Konfirmasi penerimaan','check-check','btn-primary','Konfirmasi barang diterima? Stok lokasi tujuan akan bertambah.') }}{% endif %}
+  {% if t.status in ('Draft','Siap Dikirim') and can('transfers.manage') %}{{ act('cancel','Batalkan','ban','btn-danger-soft','Batalkan distribusi dan lepas reservasi?') }}{% endif %}
+{% endcall %}
+<div class="card card-pad mb-3">{{ stepper(steps, cur, t.status=='Dibatalkan') }}</div>
+{% if t.status=='Dalam Perjalanan' %}<div class="alert info mb-3"><i data-lucide="truck"></i><div><strong>Barang sedang dalam perjalanan.</strong> Stok sudah keluar dari {{ t.source.name }} dan belum masuk ke {{ t.dest.name }}; nilainya dihitung sebagai barang dalam perjalanan.</div></div>{% endif %}
+<div class="bento">
+  <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Informasi</h3>{{ status_badge(t.status) }}</div>
+    <dl class="dl"><dt>Asal</dt><dd>{{ t.source.name }}</dd><dt>Tujuan</dt><dd>{{ t.dest.name }}</dd><dt>Permintaan</dt><dd>{% if t.request %}<a href="{{ url_for('inventory.request_detail', req_id=t.request.id) }}">{{ t.request.number }}</a>{% else %}—{% endif %}</dd><dt>Pengirim</dt><dd>{{ t.sender.full_name if t.sender else '—' }}</dd><dt>Penerima</dt><dd>{{ t.receiver.full_name if t.receiver else '—' }}</dd><dt>Catatan</dt><dd>{{ t.notes or '—' }}</dd></dl>
+    <h4 style="margin:18px 0 8px">Jejak waktu</h4><div class="timeline">{% for lbl, at, who, ic in events %}<div class="tl-item"><span class="tl-dot"><i data-lucide="{{ ic }}" style="width:15px;height:15px"></i></span><div><strong>{{ lbl }}</strong><div class="t">{{ at|fdate(True) }}{% if who %} · {{ who }}{% endif %}</div></div></div>{% endfor %}</div></div>
+  <div class="card span-8"><div class="card-head"><div><h3>Rincian barang</h3><p>Batch dipilih saat stok direservasi (FEFO/FIFO).</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Kedaluwarsa</th><th class="r">Jumlah</th></tr></thead><tbody>
+  {% for d in t.details %}<tr><td><div class="cell-main">{{ d.item.name }}</div><div class="cell-sub">{{ d.item.code }}</div></td><td class="mono">{{ d.batch.batch_no if d.batch else 'Ditentukan saat disiapkan' }}</td><td>{{ d.batch.expiry_date|fdate if d.batch and d.batch.expiry_date else '—' }}</td><td class="r num">{{ d.quantity }} {{ d.item.unit }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,10 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, empty with context %}
+{% block title %}Notifikasi{% endblock %}
+{% block content %}
+{% call page_header("Notifikasi", "Peringatan otomatis dari kondisi persediaan dan alur kerja. Notifikasi hilang sendiri saat kondisinya terselesaikan.") %}
+ <button class="btn btn-secondary" type="button" data-read-all><i data-lucide="check-check"></i>Tandai semua dibaca</button>{% endcall %}
+<div class="flex gap-2 wrap mb-3"><div class="seg">{% for s,l in [('all','Semua'),('unread','Belum dibaca')] %}<a class="{{ 'on' if status==s }}" href="?{{ qs(status=s) }}">{{ l }}</a>{% endfor %}</div><div class="seg">{% for p in ['Tinggi','Sedang','Rendah'] %}<a class="{{ 'on' if prio==p }}" href="?{{ qs(priority=(None if prio==p else p)) }}">{{ p }}</a>{% endfor %}</div></div>
+<div class="card">{% for r in rows %}{% set n = r.n %}<div class="notif-item {{ '' if r.read else 'unread' }}" data-notif-row style="align-items:center"><span class="badge b-{{ 'danger' if n.priority=='Tinggi' else 'warning' if n.priority=='Sedang' else 'info' }}">{{ n.priority }}</span><div class="grow"><strong style="padding-right:0">{{ n.title }}</strong><span>{{ n.message }} · {{ n.created_at|fdate(True) }}</span></div>{% if n.link %}<a class="btn btn-secondary btn-sm" href="{{ n.link }}">Buka</a>{% endif %}{% if not r.read %}<button class="btn btn-ghost btn-sm" data-read-one="{{ n.id }}">Tandai dibaca</button>{% endif %}</div>
+{% else %}{{ empty('Tidak ada notifikasi','Semua kondisi terkendali saat ini.', 'bell-off') }}{% endfor %}</div>
+{% endblock %}

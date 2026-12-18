@@ -1,0 +1,38 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf with context %}
+{% block title %}Retur Baru{% endblock %}
+{% macro line(row={}) %}
+<tr><td style="min-width:260px"><select class="input" name="item_id" data-ritem required><option value="">Pilih barang</option>{% for it in items %}<option value="{{ it.id }}" {{ 'selected' if row.get('item_id')|string==it.id|string }}>{{ it.code }} · {{ it.name }}</option>{% endfor %}</select></td>
+<td style="min-width:240px"><select class="input" name="batch_id" data-rbatch data-sel="{{ row.get('batch_id','') }}" required><option value="">Pilih batch</option></select></td>
+<td><input class="input" type="number" name="quantity" data-q min="1" value="{{ row.get('quantity','') }}" required style="width:100px"></td>
+<td><select class="input" name="condition" style="width:130px">{% for c in ['Baik','Rusak','Kedaluwarsa'] %}<option {{ 'selected' if row.get('condition')==c }}>{{ c }}</option>{% endfor %}</select></td>
+<td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-remove aria-label="Hapus baris"><i data-lucide="trash-2"></i></button></td></tr>
+{% endmacro %}
+{% block content %}
+{% call page_header("Retur baru", "Retur ke supplier mengurangi stok; retur dari unit menambah stok hanya untuk barang kondisi baik dan belum kedaluwarsa.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.stock_returns') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<form method="post" class="bento">{{ csrf() }}
+ <div class="card card-pad span-12"><div class="form-grid">
+  <div class="field col-4"><label>Jenis retur *</label><select class="input" name="type" id="rtype" required><option value="Retur ke Supplier" {{ 'selected' if form.get('type','Retur ke Supplier')=='Retur ke Supplier' }}>Retur ke Supplier</option><option value="Retur dari Unit" {{ 'selected' if form.get('type')=='Retur dari Unit' }}>Retur dari Unit</option></select></div>
+  <div class="field col-4"><label>Alasan *</label><select class="input" name="reason_type">{% for r in ['Rusak','Tidak Sesuai','Kedaluwarsa','Lainnya'] %}<option {{ 'selected' if form.get('reason_type')==r }}>{{ r }}</option>{% endfor %}</select></div>
+  <div class="field col-4"><label>Lokasi *</label><select class="input" name="warehouse_id" id="whSel" required>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if form.get('warehouse_id')|string==w.id|string or (not form and w.code=='GP') }}>{{ w.name }}</option>{% endfor %}</select></div>
+  <div class="field col-4" id="supBox"><label>Supplier</label><select class="input" name="supplier_id"><option value="">Pilih supplier</option>{% for s in sups %}<option value="{{ s.id }}" {{ 'selected' if form.get('supplier_id')|string==s.id|string }}>{{ s.name }}</option>{% endfor %}</select></div>
+  <div class="field col-4 hidden" id="deptBox"><label>Unit asal</label><select class="input" name="department_id"><option value="">Pilih unit</option>{% for d in depts %}<option value="{{ d.id }}" {{ 'selected' if form.get('department_id')|string==d.id|string }}>{{ d.name }}</option>{% endfor %}</select></div>
+  <div class="field col-4"><label>Referensi</label><input class="input" name="ref_no" maxlength="40" value="{{ form.get('ref_no','') }}" placeholder="No. GR / surat jalan"></div>
+  <div class="field col-4"><label>Catatan</label><input class="input" name="notes" maxlength="255" value="{{ form.get('notes','') }}"></div></div></div>
+ <div class="card span-12" data-lines><div class="card-head"><h3>Barang yang diretur</h3><button class="btn btn-secondary btn-sm" type="button" data-add-line><i data-lucide="plus"></i>Tambah baris</button></div>
+  <div class="table-wrap"><table class="lines"><thead><tr><th>Barang</th><th>Batch (stok di lokasi)</th><th>Jumlah</th><th>Kondisi</th><th></th></tr></thead><tbody>{% for r in rows %}{{ line(r) }}{% endfor %}</tbody></table><template>{{ line() }}</template></div></div>
+ <div class="span-12 flex gap-2" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.stock_returns') }}">Batal</a><button class="btn btn-secondary" name="action" value="draft" type="submit"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" name="action" value="process" type="submit"><i data-lucide="check-check"></i>Simpan &amp; proses</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+const rt=document.getElementById('rtype'),wh=document.getElementById('whSel');
+function tog(){const s=rt.value==='Retur ke Supplier';document.getElementById('supBox').classList.toggle('hidden',!s);document.getElementById('deptBox').classList.toggle('hidden',s);}
+rt.addEventListener('change',tog);tog();
+async function loadBatches(tr){const it=tr.querySelector('[data-ritem]').value,bs=tr.querySelector('[data-rbatch]'),sel=bs.dataset.sel;bs.innerHTML='<option value="">Pilih batch</option>';if(!it)return;
+ const url=rt.value==='Retur dari Unit'?`/inventory/api/batches?warehouse_id=${wh.value}&item_id=${it}`:`/inventory/api/batches?warehouse_id=${wh.value}&item_id=${it}`;
+ const j=await MV.fetchJSON(url);j.batches.forEach(b=>{const o=document.createElement('option');o.value=b.batch_id;o.textContent=`${b.batch_no} · stok ${b.quantity}${b.expiry?' · exp '+b.expiry:''} (${b.cls})`;if(String(b.batch_id)===String(sel))o.selected=true;bs.appendChild(o);});
+ if(!j.batches.length){bs.innerHTML='<option value="">Tidak ada stok batch di lokasi ini</option>';}}
+document.addEventListener('change',e=>{if(e.target.matches('[data-ritem]')){e.target.closest('tr').querySelector('[data-rbatch]').dataset.sel='';loadBatches(e.target.closest('tr'));}});
+wh.addEventListener('change',()=>document.querySelectorAll('[data-lines] tbody tr').forEach(loadBatches));
+document.querySelectorAll('[data-lines] tbody tr').forEach(loadBatches);
+</script>{% endblock %}

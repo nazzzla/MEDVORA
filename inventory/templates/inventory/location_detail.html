@@ -1,0 +1,10 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty with context %}
+{% block title %}{{ w.name }}{% endblock %}
+{% block content %}
+{% call page_header(w.name, w.code ~ ' · ' ~ w.type ~ ' · PIC ' ~ (w.pic_name or '—')) %}<a class="btn btn-secondary" href="{{ url_for('inventory.locations') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+{% if incoming %}<div class="alert info mb-3"><i data-lucide="truck"></i><div><strong>{{ incoming|length }} baris barang sedang dalam perjalanan menuju lokasi ini.</strong> Stok baru bertambah setelah penerimaan dikonfirmasi.</div></div>{% endif %}
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Kedaluwarsa</th><th class="r">Fisik</th><th class="r">Tersedia</th><th class="r">Dialokasikan</th><th class="r">Nilai</th></tr></thead><tbody>
+{% for b in bals %}<tr><td><a href="{{ url_for('inventory.item_detail', item_id=b.item_id) }}" class="cell-main">{{ b.item.name }}</a><div class="cell-sub">{{ b.item.code }}</div></td><td class="mono">{{ b.batch.batch_no }}</td><td>{% if b.batch.expiry_date %}{{ b.batch.expiry_date|fdate }} {{ status_badge(b.batch.expiry_class()) }}{% else %}—{% endif %}</td><td class="r num">{{ b.quantity }} {{ b.item.unit }}</td><td class="r num">{{ b.available }}</td><td class="r num">{{ b.reserved }}</td><td class="r num">{{ (b.quantity * b.batch.unit_cost)|rupiah }}</td></tr>
+{% else %}<tr><td colspan="7">{{ empty('Lokasi kosong', 'Belum ada stok di lokasi ini.', 'package-open') }}</td></tr>{% endfor %}</tbody></table></div></div>
+{% endblock %}

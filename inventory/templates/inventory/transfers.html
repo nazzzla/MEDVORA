@@ -1,0 +1,13 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, pagination with context %}
+{% block title %}Distribusi Antarunit{% endblock %}
+{% block content %}
+{% call page_header("Distribusi Antarunit", "Perpindahan stok antarlokasi dengan status dalam perjalanan. Stok tidak pernah terhitung ganda.") %}
+  {% if can('transfers.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.transfer_new') }}"><i data-lucide="truck"></i>Distribusi baru</a>{% endif %}
+{% endcall %}
+<div class="flex gap-1 wrap mb-3">{% for s,c in counts.items() %}<a class="chip" style="text-decoration:none;{{ 'outline:2px solid var(--primary)' if args.get('status')==s }}" href="?{{ qs(status=(None if args.get('status')==s else s), page=None) }}">{{ s }} <b>{{ c }}</b></a>{% endfor %}</div>
+<div class="card"><form class="filters" method="get" data-autosubmit><div class="field grow"><label>Cari nomor</label><div class="input-group"><i data-lucide="search"></i><input class="input" name="q" value="{{ args.get('q','') }}" placeholder="DST-…"></div></div><button class="btn btn-primary btn-sm" type="submit">Terapkan</button><a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.transfers') }}">Reset</a></form>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Asal</th><th>Tujuan</th><th>Permintaan</th><th class="r">Item</th><th>Status</th></tr></thead><tbody>
+  {% for t in page.items %}<tr class="link-row" data-href="{{ url_for('inventory.transfer_detail', transfer_id=t.id) }}" tabindex="0"><td class="mono"><a href="{{ url_for('inventory.transfer_detail', transfer_id=t.id) }}">{{ t.number }}</a></td><td>{{ t.transfer_date|fdate }}</td><td>{{ t.source.name }}</td><td>{{ t.dest.name }}</td><td class="mono">{{ t.request.number if t.request else '—' }}</td><td class="r num">{{ t.details|length }}</td><td>{{ status_badge(t.status) }}</td></tr>
+  {% else %}<tr><td colspan="7">{{ empty('Belum ada distribusi', 'Distribusi dari permintaan atau pembuatan manual akan tampil di sini.', 'truck') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>
+{% endblock %}

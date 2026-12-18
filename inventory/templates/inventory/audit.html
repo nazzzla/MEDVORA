@@ -1,0 +1,16 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, empty, pagination with context %}
+{% block title %}Audit Log{% endblock %}
+{% block content %}
+{% call page_header("Audit Log", "Rekam jejak aktivitas penting: siapa, kapan, apa yang berubah. Password dan rahasia tidak pernah dicatat.") %}{% endcall %}
+<div class="card"><form class="filters" method="get" data-autosubmit>
+ <div class="field"><label>Modul</label><select class="input" name="module"><option value="">Semua</option>{% for m in modules %}<option {{ 'selected' if args.get('module')==m }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="field"><label>Aksi</label><select class="input" name="action"><option value="">Semua</option>{% for m in actions %}<option {{ 'selected' if args.get('action')==m }}>{{ m }}</option>{% endfor %}</select></div>
+ <div class="field"><label>Pengguna</label><input class="input" name="user" value="{{ args.get('user','') }}"></div><div class="field"><label>Referensi</label><input class="input" name="q" value="{{ args.get('q','') }}"></div>
+ <div class="field"><label>Dari</label><input class="input" type="date" name="start" value="{{ args.get('start','') }}"></div><div class="field"><label>Sampai</label><input class="input" type="date" name="end" value="{{ args.get('end','') }}"></div>
+ <button class="btn btn-primary btn-sm" type="submit">Terapkan</button><a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.audit_log') }}">Reset</a></form>
+<div class="table-wrap"><table class="table"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Modul</th><th>Referensi</th><th>Perubahan</th><th>IP</th></tr></thead><tbody>
+{% for a in page.items %}<tr><td class="nowrap">{{ a.created_at|fdate(True) }}</td><td>{{ a.username or 'sistem' }}<div class="cell-sub">{{ a.role or '' }}</div></td><td>{{ badge(a.action, 'danger' if a.action in ('CANCEL','DELETE','LOGIN_FAILED','DISPOSE') else 'success' if a.action in ('CREATE','CONFIRM','APPROVE') else 'info') }}</td><td>{{ a.module }}</td><td class="mono">{{ a.ref_no or '—' }}</td>
+<td style="max-width:360px">{% if a.old_value or a.new_value %}<details><summary class="small" style="cursor:pointer;color:var(--primary)">Lihat detail</summary><div class="calc">{% if a.old_value %}Sebelum: {{ a.old_value }}<br>{% endif %}{% if a.new_value %}Sesudah: {{ a.new_value }}{% endif %}</div></details>{% else %}—{% endif %}</td><td class="mono tiny">{{ a.ip_address or '' }}</td></tr>
+{% else %}<tr><td colspan="7">{{ empty('Tidak ada catatan audit','', 'shield-check') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>
+{% endblock %}

@@ -1,0 +1,90 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, kpi, badge, status_badge, empty with context %}
+{% block title %}Dashboard{% endblock %}
+{% block content %}
+<div class="bento">
+  <section class="hero span-8" aria-label="Ringkasan">
+    <svg class="pattern" viewBox="0 0 340 260" aria-hidden="true"><g fill="none" stroke="#fff" stroke-width="1.5"><circle cx="250" cy="90" r="40"/><circle cx="250" cy="90" r="70"/><circle cx="250" cy="90" r="100"/><path d="M250 60v60M220 90h60" stroke-width="5" stroke-linecap="round"/></g></svg>
+    <div class="muted" style="color:rgba(255,255,255,.8);font-size:13px">{{ greeting }},</div>
+    <h1>{{ current_user.full_name }}</h1>
+    <div class="tag">Better Stock, Better Care.</div>
+    <div class="sub">{{ hospital_name }} · {{ current_user.role.name }}</div>
+    <p class="sentence">{{ sentence }}</p>
+    <div class="meta"><span class="chip"><i data-lucide="calendar"></i>{{ today_date|fdate }}</span><span class="chip"><i data-lucide="package"></i>{{ k.total_items|num }} barang aktif</span><span class="chip"><i data-lucide="warehouse"></i>{{ k.total_locations }} lokasi</span></div>
+    <div class="actions">
+      {% if can('receipts.manage') %}<a class="btn btn-hero" href="{{ url_for('inventory.receipt_new') }}"><i data-lucide="package-plus"></i>Barang masuk</a>{% endif %}
+      {% if can('issues.manage') %}<a class="btn btn-hero-ghost btn" href="{{ url_for('inventory.issue_new') }}"><i data-lucide="package-minus"></i>Barang keluar</a>{% endif %}
+      {% if can('requests.create') %}<a class="btn btn-hero" href="{{ url_for('inventory.request_new') }}"><i data-lucide="clipboard-plus"></i>Buat permintaan</a>{% endif %}
+      {% if can('po.manage') %}<a class="btn btn-hero-ghost btn" href="{{ url_for('inventory.po_new') }}"><i data-lucide="shopping-cart"></i>Buat PO</a>{% endif %}
+    </div>
+  </section>
+  <div class="card span-4" style="padding:20px">
+    <div class="flex between items-center"><h3>Kesehatan persediaan</h3><a class="small" href="{{ url_for('inventory.stock_monitor') }}">Detail</a></div>
+    {% set tot = k.counts.values()|sum %}
+    <div class="stat-grid mt-2" style="grid-template-columns:1fr 1fr">
+      <div class="stat"><b>{{ ((k.counts['Aman'] / tot * 100) if tot else 0)|round|int }}%</b><span>Barang berstatus aman</span></div>
+      <div class="stat"><b>{{ k.out }}</b><span>Barang habis</span></div>
+      <div class="stat"><b>{{ k.critical }}</b><span>Stok kritis</span></div>
+      <div class="stat"><b>{{ k.counts['Overstock'] }}</b><span>Overstock</span></div>
+    </div>
+    <div class="mt-2" style="display:flex;height:10px;border-radius:99px;overflow:hidden;background:var(--neutral-bg)" role="img" aria-label="Komposisi status stok">
+      {% set cols = {'Aman':'#16A34A','Menipis':'#F59E0B','Kritis':'#EF4444','Habis':'#991B1B','Kedaluwarsa':'#B45309','Karantina':'#7C5CC4','Overstock':'#3B82F6'} %}
+      {% for s,c in k.counts.items() if c %}<span title="{{ s }}: {{ c }}" style="width:{{ c/tot*100 }}%;background:{{ cols[s] }}"></span>{% endfor %}
+    </div>
+    <div class="flex wrap gap-1 mt-2">{% for s,c in k.counts.items() if c %}<span class="small muted"><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:{{ cols[s] }}"></span> {{ s }} {{ c }}</span>{% endfor %}</div>
+  </div>
+
+  {% call kpi('Nilai persediaan', k.total_value|float|round|int, 'wallet', href=url_for('inventory.report_view', key='inventory'), money=True, desc='Termasuk barang dalam perjalanan') %}
+    {% if k.value_delta is not none %}<span class="delta {{ 'up' if k.value_delta >= 0 else 'down' }}"><i data-lucide="{{ 'trending-up' if k.value_delta >= 0 else 'trending-down' }}" style="width:12px;height:12px"></i>{{ k.value_delta|pct }} / 30 hr</span>{% endif %}
+  {% endcall %}
+  {% call kpi('Barang menipis / kritis', k.low, 'trending-down', 'warn', href=url_for('inventory.stock_monitor', status='Menipis'), desc=(k.critical|string ~ ' kritis · ' ~ k.out|string ~ ' habis')) %}{% endcall %}
+  {% call kpi('Batch mendekati kedaluwarsa', k.near_expiry, 'calendar-clock', 'danger', href=url_for('inventory.expiry'), desc=(k.warn_30|string ~ ' batch ≤ 30 hari · ' ~ k.expired_batches|string ~ ' sudah kedaluwarsa')) %}{% endcall %}
+  {% call kpi('PO aktif', k.active_po, 'shopping-cart', 'info', href=url_for('inventory.purchase_orders'), desc=(k.late_po|string ~ ' terlambat dari ETA')) %}{% endcall %}
+  {% call kpi('Permintaan menunggu', k.pending_requests, 'clipboard-list', 'lav', href=url_for('inventory.requests', status='Diajukan'), desc='Menunggu persetujuan Kepala Inventory') %}{% endcall %}
+  {% call kpi('Jumlah barang', k.total_items, 'package', href=url_for('inventory.items'), desc=(k.total_locations|string ~ ' lokasi penyimpanan aktif')) %}{% endcall %}
+  {% call kpi('Barang habis', k.out, 'x-circle', 'danger', href=url_for('inventory.stock_monitor', status='Habis'), desc='Tidak ada stok tersedia') %}{% endcall %}
+  {% call kpi('Batch kedaluwarsa', k.expired_batches, 'calendar-x', 'warn', href=url_for('inventory.expiry', cls='Kedaluwarsa'), desc='Tidak boleh dipakai klinis') %}{% endcall %}
+
+  <div class="card span-12" id="chartsRoot">
+    <div class="card-head"><div><h3>Analitik persediaan</h3><p>Seluruh grafik dihitung dari transaksi tercatat · <span id="rangeLabel">…</span></p></div>
+      <div class="flex gap-2 wrap items-center"><div class="seg" role="group" aria-label="Rentang waktu">
+        <button type="button" data-range="7d">7 hari</button><button type="button" data-range="30d" class="on">30 hari</button><button type="button" data-range="90d">90 hari</button><button type="button" data-range="this_month">Bulan ini</button><button type="button" data-range="custom">Kustom</button></div>
+        <div class="flex gap-1 hidden" id="customRange"><input class="input sm" type="date" id="rStart" aria-label="Mulai"><input class="input sm" type="date" id="rEnd" aria-label="Sampai"><button class="btn btn-primary btn-sm" id="applyRange" type="button">Terapkan</button></div></div></div>
+  </div>
+  <div class="card span-8"><div class="card-head"><div><h3>Barang masuk vs keluar</h3><p>Nilai transaksi terkonfirmasi (Rp)</p></div></div><div class="card-body"><div class="chart-box tall"><canvas id="chFlow" aria-label="Grafik barang masuk dan keluar"></canvas></div></div></div>
+  <div class="card span-4"><div class="card-head"><div><h3>Status stok</h3><p>Jumlah barang per status</p></div></div><div class="card-body"><div class="chart-box tall"><canvas id="chStatus"></canvas></div></div></div>
+  <div class="card span-4"><div class="card-head"><div><h3>Nilai per kategori</h3><p>Nilai persediaan saat ini</p></div></div><div class="card-body"><div class="chart-box"><canvas id="chCat"></canvas></div></div></div>
+  <div class="card span-4"><div class="card-head"><div><h3>Pemakaian per unit</h3><p>Pemakaian klinis (barang keluar)</p></div></div><div class="card-body"><div class="chart-box"><canvas id="chDept"></canvas></div></div></div>
+  <div class="card span-4"><div class="card-head"><div><h3>Barang pemakaian tertinggi</h3><p>Berdasarkan nilai</p></div></div><div class="card-body"><div class="chart-box"><canvas id="chTop"></canvas></div></div></div>
+  <div class="card span-6"><div class="card-head"><div><h3>Tren nilai persediaan</h3><p>Direkonstruksi dari buku besar stok</p></div></div><div class="card-body"><div class="chart-box short"><canvas id="chValue"></canvas></div></div></div>
+  <div class="card span-6"><div class="card-head"><div><h3>Nilai pengadaan (PO)</h3><p>PO selain Draft/Dibatalkan menurut tanggal order</p></div></div><div class="card-body"><div class="chart-box short"><canvas id="chProc"></canvas></div></div></div>
+
+  <div class="card span-5">
+    <div class="card-head"><div><h3>Prioritas hari ini</h3><p>Hal yang perlu ditindaklanjuti</p></div></div>
+    <div class="card-body"><div class="prio-list">
+      {% for v in prio.out %}<a class="prio-row" href="{{ url_for('inventory.item_detail', item_id=v.item.id) }}"><span class="ic" style="background:var(--danger-bg);color:var(--danger-fg)"><i data-lucide="x-circle"></i></span><div><strong>{{ v.item.name }} habis</strong><span>Stok tersedia 0 {{ v.item.unit }} · minimum {{ v.item.min_stock }}</span></div></a>{% endfor %}
+      {% for v in prio.critical %}<a class="prio-row" href="{{ url_for('inventory.item_detail', item_id=v.item.id) }}"><span class="ic" style="background:var(--danger-bg);color:var(--danger-fg)"><i data-lucide="alert-triangle"></i></span><div><strong>{{ v.item.name }} kritis</strong><span>Tersedia {{ v.A }} {{ v.item.unit }} · safety stock {{ v.item.safety_stock }}</span></div></a>{% endfor %}
+      {% for r in prio.expired %}<a class="prio-row" href="{{ url_for('inventory.expiry', cls='Kedaluwarsa') }}"><span class="ic" style="background:var(--danger-bg);color:var(--danger-fg)"><i data-lucide="calendar-x"></i></span><div><strong>Batch {{ r.batch.batch_no }} kedaluwarsa</strong><span>{{ r.item.name }} · {{ r.qty }} {{ r.item.unit }} di {{ r.warehouse.name }}</span></div></a>{% endfor %}
+      {% for r in prio.near %}<a class="prio-row" href="{{ url_for('inventory.expiry', cls='Peringatan') }}"><span class="ic" style="background:var(--warning-bg);color:var(--warning-fg)"><i data-lucide="calendar-clock"></i></span><div><strong>{{ r.item.name }} · {{ r.days }} hari lagi</strong><span>Batch {{ r.batch.batch_no }} · {{ r.qty }} {{ r.item.unit }}</span></div></a>{% endfor %}
+      {% for p in prio.late_po %}<a class="prio-row" href="{{ url_for('inventory.po_detail', po_id=p.id) }}"><span class="ic" style="background:var(--warning-bg);color:var(--warning-fg)"><i data-lucide="alarm-clock"></i></span><div><strong>{{ p.number }} terlambat</strong><span>{{ p.supplier.name }} · ETA {{ p.eta_date|fdate }}</span></div></a>{% endfor %}
+      {% for r in prio.pending %}<a class="prio-row" href="{{ url_for('inventory.request_detail', req_id=r.id) }}"><span class="ic" style="background:var(--info-bg);color:var(--info-fg)"><i data-lucide="clipboard-list"></i></span><div><strong>{{ r.number }} menunggu persetujuan</strong><span>{{ r.department.name }} · {{ r.request_date|fdate }}</span></div></a>{% endfor %}
+      {% if not (prio.out or prio.critical or prio.expired or prio.near or prio.late_po or prio.pending) %}{% call empty('Tidak ada prioritas mendesak', 'Seluruh indikator utama dalam kondisi baik.', 'check-circle-2') %}{% endcall %}{% endif %}
+    </div></div>
+  </div>
+  <div class="card span-4">
+    <div class="card-head"><div><h3>Rekomendasi MEDVORA Insights</h3><p>Berbasis aturan &amp; perhitungan transparan</p></div>{% if can('insights.view') %}<a class="small" href="{{ url_for('inventory.insights_page') }}">Semua</a>{% endif %}</div>
+    <div class="card-body">
+      {% for c in top_cards %}<div style="padding:10px 0;border-top:{{ '1px solid var(--border)' if not loop.first else '0' }}"><div class="flex between items-center gap-1">{{ badge(c.priority, 'danger' if c.priority=='Tinggi' else 'warning' if c.priority=='Sedang' else 'info') }}</div><strong style="display:block;margin-top:6px;font-size:13px">{{ c.title }}</strong><span class="muted small">{{ c.action }}</span></div>
+      {% else %}{% call empty('Belum ada rekomendasi', 'Belum ada kondisi yang memerlukan tindakan.', 'sparkles') %}{% endcall %}{% endfor %}
+    </div>
+  </div>
+  <div class="card span-3">
+    <div class="card-head"><div><h3>Aktivitas terbaru</h3></div></div>
+    <div class="card-body"><div class="timeline">
+      {% for a in activity %}<div class="tl-item"><span class="tl-dot {{ 'success' if a.action in ('CONFIRM','APPROVE','RECEIVE','COMPLETE') else 'danger' if a.action in ('CANCEL','REJECT','DISPOSE') else 'info' }}"><i data-lucide="{{ 'check' if a.action in ('CONFIRM','APPROVE','RECEIVE','COMPLETE') else 'x' if a.action in ('CANCEL','REJECT') else 'activity' }}" style="width:15px;height:15px"></i></span><div><strong>{{ a.action }} · {{ a.module }}</strong><div class="t">{{ a.ref_no or '' }} · {{ a.username or 'sistem' }}<br>{{ a.created_at|fdate(True) }}</div></div></div>
+      {% else %}<span class="muted">Belum ada aktivitas.</span>{% endfor %}
+    </div></div>
+  </div>
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('inventory.static', filename='js/charts.js') }}"></script>{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf, stepper with context %}
+{% block title %}Opname Baru{% endblock %}
+{% block content %}
+{% call page_header("Stock opname baru", "Pilih lokasi, hitung fisik tiap batch, lalu tinjau selisih sebelum diajukan.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.opname') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<div class="card card-pad mb-3">{{ stepper(['Pilih lokasi','Hitung fisik','Tinjau selisih','Ajukan'], 0 if not wid else 1) }}</div>
+<form method="get" class="card card-pad mb-3 flex gap-2 items-end wrap"><div class="field" style="min-width:280px"><label>Lokasi yang dihitung</label><select class="input" name="warehouse_id" onchange="this.form.submit()"><option value="">Pilih lokasi</option>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if wid==w.id }}>{{ w.name }}</option>{% endfor %}</select></div>{% if wid %}<span class="muted small">{{ bals|length }} batch dengan stok pada lokasi ini.</span>{% endif %}</form>
+{% if wid %}
+<form method="post" id="opForm">{{ csrf() }}<input type="hidden" name="warehouse_id" value="{{ wid }}">
+<div class="card"><div class="card-head"><div><h3>Hasil penghitungan fisik</h3><p>Isi jumlah fisik. Jika berbeda dari stok sistem, alasan wajib diisi. Pencarian cepat tersedia di kolom pencarian.</p></div><div class="input-group" style="width:260px"><i data-lucide="search"></i><input class="input sm" id="opFilter" placeholder="Filter barang atau batch" style="padding-left:36px"></div></div>
+<div class="table-wrap"><table class="table" id="opTable"><thead><tr><th>Barang</th><th>Batch</th><th>Kedaluwarsa</th><th class="r">Stok sistem</th><th class="r">Fisik</th><th class="r">Selisih</th><th>Alasan selisih</th></tr></thead><tbody>
+{% for b in bals %}<tr data-q="{{ (b.item.name ~ ' ' ~ b.item.code ~ ' ' ~ b.batch.batch_no)|lower }}"><td><div class="cell-main">{{ b.item.name }}</div><div class="cell-sub">{{ b.item.code }} · {{ b.item.unit }}</div></td><td class="mono">{{ b.batch.batch_no }}<input type="hidden" name="bal_id" value="{{ b.id }}"><input type="hidden" name="system_{{ b.id }}" value="{{ b.quantity }}"></td><td>{{ b.batch.expiry_date|fdate if b.batch.expiry_date else '—' }}</td><td class="r num">{{ b.quantity }}</td>
+<td class="r"><input class="input sm op-phys" style="width:90px;text-align:right" type="number" min="0" name="physical_{{ b.id }}" data-sys="{{ b.quantity }}" required></td><td class="r num op-diff">—</td><td><input class="input sm op-reason" name="reason_{{ b.id }}" maxlength="200" placeholder="Wajib bila ada selisih" style="min-width:200px"></td></tr>
+{% else %}<tr><td colspan="7" class="muted center" style="padding:30px">Tidak ada stok pada lokasi ini.</td></tr>{% endfor %}</tbody></table></div>
+<div class="flex between items-center" style="padding:14px 20px;border-top:1px solid var(--border)"><span class="muted"><b id="opCount">0</b> dari {{ bals|length }} baris terisi · <b id="opVar">0</b> baris berselisih</span><div class="flex gap-2"><div class="field" style="min-width:260px"><input class="input" name="notes" placeholder="Catatan opname (opsional)" maxlength="255"></div><button class="btn btn-secondary" name="action" value="draft" type="submit"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" name="action" value="submit" type="submit"><i data-lucide="send"></i>Ajukan persetujuan</button></div></div></div></form>
+{% endif %}
+{% endblock %}
+{% block scripts %}<script>
+const rows=[...document.querySelectorAll('#opTable tbody tr')];
+function upd(){let f=0,v=0;rows.forEach(r=>{const p=r.querySelector('.op-phys');if(!p)return;const d=r.querySelector('.op-diff'),rs=r.querySelector('.op-reason');if(p.value===''){d.textContent='—';d.style.color='';rs.required=false;return;}f++;const diff=Number(p.value)-Number(p.dataset.sys);d.textContent=(diff>0?'+':'')+diff;d.style.color=diff===0?'':(diff<0?'var(--danger)':'var(--info)');d.style.fontWeight=diff?700:400;rs.required=diff!==0;if(diff)v++;});
+ const c=document.getElementById('opCount');if(c){c.textContent=f;document.getElementById('opVar').textContent=v;}}
+document.querySelectorAll('.op-phys').forEach(i=>i.addEventListener('input',upd));
+const flt=document.getElementById('opFilter');if(flt)flt.addEventListener('input',()=>{const q=flt.value.toLowerCase();rows.forEach(r=>r.classList.toggle('hidden',q&&!(r.dataset.q||'').includes(q)));});
+</script>{% endblock %}

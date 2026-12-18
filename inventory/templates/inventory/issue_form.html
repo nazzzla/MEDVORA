@@ -1,0 +1,38 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf with context %}
+{% block title %}Pengeluaran Baru{% endblock %}
+{% macro line(row={}) %}
+<tr>
+  <td style="min-width:280px"><select class="input" name="item_id" data-item required><option value="">Pilih barang</option>{% for it in items %}<option value="{{ it.id }}" data-price="{{ it.unit_price|int }}" data-unit="{{ it.unit }}" {{ 'selected' if row.get('item_id')|string==it.id|string }}>{{ it.code }} · {{ it.name }}</option>{% endfor %}</select></td>
+  <td><input class="input" type="number" name="quantity" data-q min="1" value="{{ row.get('quantity','') }}" required style="width:110px"> <span class="tiny muted" data-unit></span></td>
+  <td><span class="small muted" data-avail>—</span></td>
+  <td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-remove aria-label="Hapus baris"><i data-lucide="trash-2"></i></button></td>
+</tr>
+{% endmacro %}
+{% block content %}
+{% call page_header("Pengeluaran barang baru", "Pilih barang dan jumlah. Sistem memeriksa ketersediaan stok sebelum konfirmasi dan memilih batch berdasarkan FEFO/FIFO.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.issues') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<form method="post" class="bento" id="giForm">
+  {{ csrf() }}
+  <div class="card card-pad span-12"><div class="form-grid">
+    <div class="field col-3"><label>Tanggal *</label><input class="input" type="date" name="issue_date" value="{{ form.get('issue_date', today_date.isoformat()) }}" max="{{ today_date.isoformat() }}" required></div>
+    <div class="field col-3"><label>Dari lokasi *</label><select class="input" name="warehouse_id" id="whSel" required>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if form.get('warehouse_id')|string==w.id|string or (not form and w.code=='GP') }}>{{ w.name }}</option>{% endfor %}</select></div>
+    <div class="field col-3"><label>Tujuan *</label><select class="input" name="purpose" id="purposeSel">{% for p in purposes %}<option {{ 'selected' if form.get('purpose')==p }}>{{ p }}</option>{% endfor %}</select></div>
+    <div class="field col-3"><label>Unit tujuan</label><select class="input" name="department_id"><option value="">—</option>{% for d in depts %}<option value="{{ d.id }}" {{ 'selected' if form.get('department_id')|string==d.id|string }}>{{ d.name }}</option>{% endfor %}</select></div>
+    <div class="field col-12"><label>Catatan</label><input class="input" name="notes" value="{{ form.get('notes','') }}" maxlength="255"></div>
+  </div></div>
+  <div class="card span-12" data-lines>
+    <div class="card-head"><div><h3>Rincian barang</h3><p>Ketersediaan dihitung dari stok di lokasi asal dikurangi karantina, alokasi, dan batch kedaluwarsa.</p></div><button class="btn btn-secondary btn-sm" type="button" data-add-line><i data-lucide="plus"></i>Tambah baris</button></div>
+    <div class="table-wrap"><table class="lines"><thead><tr><th>Barang</th><th>Jumlah</th><th>Tersedia di lokasi</th><th></th></tr></thead><tbody>
+    {% for r in rows %}{{ line(r) }}{% endfor %}</tbody></table><template>{{ line() }}</template></div>
+    <div class="flex between items-center" style="padding:14px 20px;border-top:1px solid var(--border)"><span class="muted"><span data-count>0</span> baris · <span data-totalqty>0</span> unit</span><span class="muted small">Barang yang tidak tersedia akan menolak konfirmasi.</span></div>
+  </div>
+  <div class="span-12 flex gap-2" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.issues') }}">Batal</a><button class="btn btn-secondary" type="submit" name="action" value="draft"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" type="submit" name="action" value="confirm"><i data-lucide="check-check"></i>Simpan &amp; konfirmasi</button></div>
+</form>
+{% endblock %}
+{% block scripts %}<script>
+MV.checkAvail=async(tr)=>{const it=tr.querySelector('[data-item]').value,wh=document.getElementById('whSel').value,out=tr.querySelector('[data-avail]'),q=Number(tr.querySelector('[data-q]').value||0);
+ if(!it){out.textContent='—';return;}
+ try{const j=await MV.fetchJSON(`/inventory/api/stock-availability?item_id=${it}&warehouse_id=${wh}`);const a=j.available||0;out.innerHTML=`<b style="color:${q>a?'var(--danger)':'var(--success)'}">${MV.num(a)}</b>${q>a?' — jumlah melebihi stok tersedia':''}`;}catch(e){out.textContent='?';}};
+document.getElementById('whSel').addEventListener('change',()=>document.querySelectorAll('[data-lines] tbody tr').forEach(MV.checkAvail));
+document.getElementById('giForm').addEventListener('submit',e=>{const b=e.submitter;if(b&&b.value==='confirm'&&!e.target._ok){e.preventDefault();MV.confirm('Konfirmasi pengeluaran? Stok akan berkurang dan batch dialokasikan otomatis.').then(ok=>{if(ok){e.target._ok=true;e.target.requestSubmit(b);}});}});
+</script>{% endblock %}

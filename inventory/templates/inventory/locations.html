@@ -1,0 +1,23 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, csrf with context %}
+{% block title %}Lokasi Penyimpanan{% endblock %}
+{% block content %}
+{% call page_header("Lokasi Penyimpanan", "Gudang, laboratorium, dan unit pelayanan yang menyimpan persediaan.") %}
+  {% if can('locations.manage') %}<button class="btn btn-primary" data-modal-open="locModal" data-title="Tambah lokasi" data-fill='{"id":"","code":"","name":"","type":"Gudang","pic_name":"","description":""}'><i data-lucide="plus"></i>Tambah lokasi</button>{% endif %}
+{% endcall %}
+<div class="grid-cards" style="grid-template-columns:repeat(auto-fill,minmax(320px,1fr))">
+{% for r in rows %}{% set w = r.w %}
+<div class="card item-card" style="cursor:default">
+  <div class="flex between items-center"><span class="icon-tile"><i data-lucide="{{ 'warehouse' if w.type=='Gudang' else 'flask-conical' if w.type=='Laboratorium' else 'stethoscope' }}"></i></span>{{ badge('Aktif','success') if w.active else badge('Nonaktif') }}</div>
+  <div><div class="cell-main" style="font-size:15px">{{ w.name }}</div><div class="cell-sub">{{ w.code }} · {{ w.type }} · PIC {{ w.pic_name or '—' }}</div></div>
+  <div class="stat-grid"><div class="stat"><b>{{ r.kinds }}</b><span>Jenis barang</span></div><div class="stat"><b>{{ r.value|rupiah(True) }}</b><span>Nilai stok</span></div><div class="stat"><b>{{ r.physical|num }}</b><span>Unit fisik</span></div><div class="stat"><b>{{ r.in_transit|num }}</b><span>Akan diterima</span></div></div>
+  <div class="flex gap-1"><a class="btn btn-secondary btn-sm" href="{{ url_for('inventory.location_detail', wid=w.id) }}"><i data-lucide="eye"></i>Detail stok</a>
+  {% if can('locations.manage') %}<button class="btn btn-ghost btn-sm" data-modal-open="locModal" data-title="Ubah lokasi" data-fill='{{ {"id": w.id, "code": w.code, "name": w.name, "type": w.type, "pic_name": w.pic_name or "", "description": w.description or ""}|tojson|forceescape }}'><i data-lucide="pencil"></i>Ubah</button>{% endif %}</div>
+</div>{% endfor %}
+</div>
+<div class="modal" id="locModal" role="dialog" aria-modal="true"><form class="modal-card" method="post" action="{{ url_for('inventory.location_save') }}">{{ csrf() }}<input type="hidden" name="id">
+  <div class="modal-head"><strong data-modal-title>Lokasi</strong><button type="button" class="btn btn-ghost btn-sm btn-icon" data-modal-close aria-label="Tutup"><i data-lucide="x"></i></button></div>
+  <div class="modal-body form-grid"><div class="field col-4"><label>Kode *</label><input class="input" name="code" required maxlength="20"></div><div class="field col-8"><label>Nama *</label><input class="input" name="name" required></div>
+  <div class="field col-6"><label>Tipe</label><select class="input" name="type"><option>Gudang</option><option>Laboratorium</option><option>Unit Pelayanan</option></select></div><div class="field col-6"><label>Penanggung jawab</label><input class="input" name="pic_name"></div><div class="field col-12"><label>Deskripsi</label><input class="input" name="description" maxlength="255"></div></div>
+  <div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Batal</button><button class="btn btn-primary" type="submit">Simpan</button></div></form></div>
+{% endblock %}

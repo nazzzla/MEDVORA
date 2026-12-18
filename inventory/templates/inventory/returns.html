@@ -1,0 +1,11 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, pagination with context %}
+{% block title %}Retur Barang{% endblock %}
+{% block content %}
+{% call page_header("Retur Barang", "Retur ke supplier atau pengembalian dari unit. Barang rusak/kedaluwarsa tidak kembali ke stok yang dapat dipakai.") %}
+  {% if can('returns.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.return_new') }}"><i data-lucide="undo-2"></i>Retur baru</a>{% endif %}{% endcall %}
+<div class="card"><form class="filters" method="get" data-autosubmit><div class="field"><label>Jenis</label><select class="input" name="type"><option value="">Semua</option>{% for t in ['Retur ke Supplier','Retur dari Unit'] %}<option {{ 'selected' if args.get('type')==t }}>{{ t }}</option>{% endfor %}</select></div><div class="field"><label>Status</label><select class="input" name="status"><option value="">Semua</option>{% for t in ['Draft','Selesai','Dibatalkan'] %}<option {{ 'selected' if args.get('status')==t }}>{{ t }}</option>{% endfor %}</select></div><button class="btn btn-primary btn-sm" type="submit">Terapkan</button></form>
+<div class="table-wrap"><table class="table"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Jenis</th><th>Alasan</th><th>Pihak terkait</th><th>Lokasi</th><th class="r">Baris</th><th>Status</th></tr></thead><tbody>
+{% for r in page.items %}<tr class="link-row" data-href="{{ url_for('inventory.return_detail', return_id=r.id) }}" tabindex="0"><td class="mono"><a href="{{ url_for('inventory.return_detail', return_id=r.id) }}">{{ r.number }}</a></td><td>{{ r.return_date|fdate }}</td><td>{{ r.type }}</td><td>{{ r.reason_type }}</td><td>{{ r.supplier.name if r.supplier else (r.department.name if r.department else '—') }}</td><td>{{ r.warehouse.name }}</td><td class="r num">{{ r.details|length }}</td><td>{{ status_badge(r.status) }}</td></tr>
+{% else %}<tr><td colspan="8">{{ empty('Belum ada retur','', 'undo-2') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>
+{% endblock %}

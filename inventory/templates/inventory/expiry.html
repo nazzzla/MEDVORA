@@ -1,0 +1,42 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, badge, empty, pagination, csrf with context %}
+{% block title %}Batch dan Kedaluwarsa{% endblock %}
+{% block content %}
+{% call page_header("Batch dan Kedaluwarsa", "Pantau masa kedaluwarsa per batch. Batch kedaluwarsa otomatis tidak dapat dikeluarkan untuk penggunaan klinis.") %}
+  <div class="seg"><a class="{{ 'on' if view!='calendar' }}" href="?{{ qs(v='table') }}"><i data-lucide="table"></i>Tabel</a><a class="{{ 'on' if view=='calendar' }}" href="?{{ qs(v='calendar') }}"><i data-lucide="calendar"></i>Kalender</a></div>
+{% endcall %}
+<div class="bento mb-3">
+  {% for name, tone, ic, desc in [('Kedaluwarsa','danger','calendar-x','Sudah lewat tanggal'),('Peringatan','warning','alert-triangle','1–30 hari lagi'),('Perhatian','info','eye','31–90 hari lagi'),('Aman','success','shield-check','Lebih dari 90 hari')] %}
+  <a class="card kpi span-3" href="?{{ qs(cls=(None if cls==name else name), page=None) }}" style="{{ 'outline:2px solid var(--primary)' if cls==name }}"><div class="top"><span class="ic {{ tone if tone!='success' and tone!='info' else ('info' if tone=='info' else '') }}"><i data-lucide="{{ ic }}"></i></span></div><div class="value">{{ counts.get(name,0) }}</div><div class="label">{{ name }}</div><div class="desc">{{ desc }}</div></a>
+  {% endfor %}
+</div>
+{% if priority %}<div class="card mb-3"><div class="card-head"><div><h3>Prioritas tindakan</h3><p>Batch kedaluwarsa dan ≤ 30 hari — gunakan FEFO, distribusikan, atau retur ke supplier</p></div></div><div class="card-body"><div class="prio-list">
+  {% for r in priority[:5] %}<div class="prio-row"><span class="ic" style="background:var(--{{ 'danger' if r.cls=='Kedaluwarsa' else 'warning' }}-bg);color:var(--{{ 'danger' if r.cls=='Kedaluwarsa' else 'warning' }}-fg)"><i data-lucide="calendar-clock"></i></span><div class="grow"><strong>{{ r.item.name }} · batch {{ r.batch.batch_no }}</strong><span>{{ r.qty }} {{ r.item.unit }} di {{ r.warehouse.name }} · {{ r.recommendation }}</span></div>{{ status_badge(r.cls) }}</div>{% endfor %}</div></div></div>{% endif %}
+{% if view == 'calendar' %}
+<div class="card card-pad">
+  <div class="flex between items-center mb-3"><a class="btn btn-secondary btn-sm" href="?{{ qs(month=prev_m) }}"><i data-lucide="chevron-left"></i></a><h3>{{ ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'][first.month-1] }} {{ first.year }}</h3><a class="btn btn-secondary btn-sm" href="?{{ qs(month=next_m) }}"><i data-lucide="chevron-right"></i></a></div>
+  <div class="cal">{% for d in ['Sen','Sel','Rab','Kam','Jum','Sab','Min'] %}<div class="dow">{{ d }}</div>{% endfor %}
+  {% for wk in weeks %}{% for d in wk %}<div class="day {{ 'out' if d.month!=first.month }} {{ 'today' if d==today_date }}"><b>{{ d.day }}</b>
+    {% for r in by_day.get(d, [])[:3] %}<div class="ev {{ r.cls }}" title="{{ r.item.name }} · {{ r.batch.batch_no }} · {{ r.qty }}">{{ r.item.name[:16] }} ({{ r.qty }})</div>{% endfor %}{% if by_day.get(d, [])|length > 3 %}<div class="tiny muted">+{{ by_day.get(d)|length - 3 }} lagi</div>{% endif %}</div>{% endfor %}{% endfor %}</div>
+</div>
+{% else %}
+<div class="card">
+  <form class="filters" method="get" data-autosubmit><input type="hidden" name="v" value="table">
+    <div class="field grow"><label for="q">Cari</label><div class="input-group"><i data-lucide="search"></i><input class="input" id="q" name="q" value="{{ args.get('q','') }}" placeholder="Nama barang atau nomor batch"></div></div>
+    <div class="field"><label>Lokasi</label><select class="input" name="warehouse_id"><option value="">Semua</option>{% for w in whs %}<option value="{{ w.id }}" {{ 'selected' if args.get('warehouse_id')|string==w.id|string }}>{{ w.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label>Klasifikasi</label><select class="input" name="cls"><option value="">Semua</option>{% for s in ['Kedaluwarsa','Peringatan','Perhatian','Aman'] %}<option {{ 'selected' if cls==s }}>{{ s }}</option>{% endfor %}</select></div>
+    <button class="btn btn-primary btn-sm" type="submit">Terapkan</button><a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.expiry') }}">Reset</a></form>
+  <div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Lokasi</th><th>Kedaluwarsa</th><th class="r">Sisa hari</th><th class="r">Jumlah</th><th class="r">Karantina</th><th>Status</th><th>Rekomendasi</th>{% if can('expiry.manage') %}<th></th>{% endif %}</tr></thead><tbody>
+  {% for r in rows %}<tr><td><a class="cell-main" href="{{ url_for('inventory.item_detail', item_id=r.item.id) }}">{{ r.item.name }}</a><div class="cell-sub">{{ r.item.code }}</div></td><td class="mono">{{ r.batch.batch_no }}</td><td>{{ r.warehouse.name }}</td><td>{{ r.batch.expiry_date|fdate }}</td><td class="r num" style="color:{{ 'var(--danger)' if r.days<=0 else 'var(--warning-fg)' if r.days<=30 else 'inherit' }}">{{ r.days }}</td><td class="r num">{{ r.qty }} {{ r.item.unit }}</td><td class="r num">{{ r.balance.quarantined or '—' }}</td><td>{{ status_badge(r.cls) }}</td><td class="small muted" style="max-width:260px">{{ r.recommendation }}</td>
+    {% if can('expiry.manage') %}<td class="nowrap">{% if r.cls in ('Kedaluwarsa','Peringatan') and r.balance.quantity > r.balance.quarantined %}<button class="btn btn-secondary btn-sm" data-modal-open="actModal" data-fill='{{ {"action":"quarantine","balance_id":r.balance.id,"quantity":r.balance.quantity - r.balance.quarantined}|tojson|forceescape }}' data-title="Karantina {{ r.item.name }}"><i data-lucide="shield-alert"></i>Karantina</button>{% endif %}
+      {% if r.balance.quarantined %}<button class="btn btn-secondary btn-sm" data-modal-open="actModal" data-fill='{{ {"action":"release","balance_id":r.balance.id,"quantity":r.balance.quarantined}|tojson|forceescape }}' data-title="Lepas karantina {{ r.item.name }}"><i data-lucide="shield-check"></i>Lepas</button>
+      {% if can('expiry.dispose') %}<button class="btn btn-danger-soft btn-sm" data-modal-open="actModal" data-fill='{{ {"action":"dispose","balance_id":r.balance.id,"quantity":r.balance.quarantined}|tojson|forceescape }}' data-title="Musnahkan {{ r.item.name }}"><i data-lucide="trash-2"></i>Musnahkan</button>{% endif %}{% endif %}</td>{% endif %}</tr>
+  {% else %}<tr><td colspan="10">{{ empty('Tidak ada batch', 'Tidak ada batch pada filter ini.', 'calendar-check') }}</td></tr>{% endfor %}</tbody></table></div>
+  {{ pagination(page) }}
+</div>{% endif %}
+<div class="modal" id="actModal" role="dialog" aria-modal="true"><form class="modal-card" method="post" action="{{ url_for('inventory.expiry_action') }}">{{ csrf() }}<input type="hidden" name="action"><input type="hidden" name="balance_id">
+  <div class="modal-head"><strong data-modal-title>Tindakan batch</strong><button type="button" class="btn btn-ghost btn-sm btn-icon" data-modal-close aria-label="Tutup"><i data-lucide="x"></i></button></div>
+  <div class="modal-body form-grid"><div class="field col-4"><label>Jumlah</label><input class="input" type="number" name="quantity" min="1" required></div><div class="field col-8"><label>Catatan / alasan</label><input class="input" name="note" maxlength="200" placeholder="Mis. kedaluwarsa, retur supplier, kerusakan kemasan"></div>
+  <div class="col-12 alert warning"><i data-lucide="info"></i><div>Tindakan ini tercatat pada ledger stok dan audit log. Stok karantina tidak dapat dialokasikan atau dikeluarkan.</div></div></div>
+  <div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Batal</button><button class="btn btn-primary" type="submit">Konfirmasi</button></div></form></div>
+{% endblock %}

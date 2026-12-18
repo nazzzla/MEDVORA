@@ -1,0 +1,99 @@
+{% from "inventory/macros.html" import logo with context %}
+<!doctype html>
+<html lang="id" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="csrf-token" content="{{ csrf_token() }}">
+<title>{% block title %}MEDVORA{% endblock %} · MEDVORA</title>
+<link rel="icon" type="image/svg+xml" href="{{ url_for('inventory.static', filename='images/favicon.svg') }}">
+<link rel="preload" href="{{ url_for('inventory.static', filename='fonts/inter-latin-wght-normal.woff2') }}" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="{{ url_for('inventory.static', filename='css/medvora.css') }}">
+<script>
+ (function(){try{var m=localStorage.getItem('mv-theme')||'{{ theme_pref or 'system' }}';
+ var d=m==='dark'||(m==='system'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.setAttribute('data-theme',d?'dark':'light');
+ if(localStorage.getItem('mv-sidebar-collapsed')==='1'&&innerWidth>1024)document.documentElement.classList.add('sidebar-collapsed');}catch(e){}})();
+</script>
+{% block head %}{% endblock %}
+</head>
+<body>
+<a class="skip-link" href="#main">Lewati ke konten utama</a>
+<div class="shell">
+  <aside class="sidebar" id="sidebar" aria-label="Navigasi utama">
+    <div class="sb-head">
+      <a class="brand" href="{{ url_for('inventory.dashboard') }}" aria-label="MEDVORA beranda">{{ logo(38) }}<span class="word">MED<b>VORA</b></span></a>
+    </div>
+    <div class="sb-hospital"><span class="ic"><i data-lucide="hospital"></i></span><div class="txt"><strong>{{ hospital_name }}</strong><span>Modul Inventory</span></div></div>
+    <nav class="sb-nav">
+      {% for g in nav_groups %}
+      <div class="nav-group {{ '' if g.open else '' }}" data-group="{{ g.title }}" {% if g.open %}data-active="1"{% endif %}>
+        <button class="nav-group-btn" type="button" aria-expanded="true"><span>{{ g.title }}</span><i class="chev" data-lucide="chevron-down"></i></button>
+        <div class="nav-items">
+        {% for it in g['items'] %}
+          <a class="nav-link {{ 'active' if it.active }}" href="{{ it.url }}" data-label="{{ it.label }}" {% if it.active %}aria-current="page"{% endif %}><i data-lucide="{{ it.icon }}"></i><span class="lbl">{{ it.label }}</span></a>
+        {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </nav>
+    <div class="sb-foot">
+      <div class="sb-user"><span class="avatar">{{ current_user.initials }}</span><div class="who"><strong>{{ current_user.full_name }}</strong><span>{{ current_user.role.name }}</span></div></div>
+      <button class="btn btn-ghost btn-sm" type="button" data-toggle-sidebar style="justify-content:flex-start"><i data-lucide="panel-left-close"></i><span class="lbl">Ciutkan sidebar</span></button>
+    </div>
+  </aside>
+  <div class="overlay" id="sbOverlay"></div>
+
+  <div class="main-col">
+    <header class="topbar">
+      <button class="icon-btn menu-btn" type="button" data-toggle-sidebar aria-label="Buka menu"><i data-lucide="menu"></i></button>
+      <div class="crumbs" aria-label="Breadcrumb"><span class="hide-sm">MEDVORA</span><i class="sep" data-lucide="chevron-right"></i>{% block crumbs %}<strong>{{ self.title() }}</strong>{% endblock %}</div>
+      <div class="grow"></div>
+      <button class="search-trigger" type="button" data-open-cmd aria-label="Cari (Ctrl+K)"><i data-lucide="search"></i><span>Cari barang, batch, PO, supplier…</span><kbd>Ctrl K</kbd></button>
+      <div class="dropdown">
+        <button class="icon-btn" type="button" data-dd="notif" aria-label="Notifikasi" aria-expanded="false"><i data-lucide="bell"></i><span class="dot-badge {{ 'hidden' if not unread_count }}" id="notifCount">{{ unread_count if unread_count < 100 else '99+' }}</span></button>
+        <div class="dd-panel notif-panel">
+          <div class="notif-head"><strong>Notifikasi</strong><button class="btn btn-ghost btn-sm" type="button" data-read-all>Tandai semua dibaca</button></div>
+          <div class="notif-list" id="notifList"><div class="skeleton" style="height:60px;margin:12px"></div></div>
+          <a href="{{ url_for('inventory.notifications_page') }}" style="justify-content:center;border-top:1px solid var(--border);border-radius:0 0 10px 10px">Lihat semua notifikasi</a>
+        </div>
+      </div>
+      <button class="icon-btn" type="button" id="themeToggle" aria-label="Ganti tema" title="Ganti tema (terang / gelap / sistem)"><i data-lucide="sun" data-theme-icon></i></button>
+      <div class="dropdown">
+        <button class="user-chip" type="button" data-dd="user" aria-label="Menu profil" aria-expanded="false"><span class="avatar avatar-sm">{{ current_user.initials }}</span><span class="meta"><strong>{{ current_user.full_name.split()[0] }}</strong><span>{{ current_user.role.name }}</span></span><i data-lucide="chevron-down" style="width:15px;height:15px"></i></button>
+        <div class="dd-panel">
+          <a href="{{ url_for('inventory.profile') }}"><i data-lucide="user-round"></i>Profil saya</a>
+          {% if can('integration.view') %}<a href="{{ url_for('inventory.integration') }}"><i data-lucide="plug-zap"></i>API &amp; Sistem</a>{% endif %}
+          <div class="dd-sep"></div>
+          <form method="post" action="{{ url_for('inventory.logout') }}"><input type="hidden" name="csrf_token" value="{{ csrf_token() }}"><button class="dd-item" type="submit"><i data-lucide="log-out"></i>Keluar</button></form>
+        </div>
+      </div>
+    </header>
+    <main class="content" id="main" tabindex="-1">
+      {% if demo_mode and env_name != 'production' %}<div class="alert info mb-3 no-print" role="note"><i data-lucide="flask-conical"></i><div><strong>Mode demo.</strong> Seluruh data pada aplikasi ini adalah data simulasi untuk keperluan pembelajaran; tidak ada data pasien nyata.</div></div>{% endif %}
+      {% block content %}{% endblock %}
+    </main>
+  </div>
+</div>
+
+{# global overlays #}
+<div class="overlay" id="drawerOverlay"></div>
+<aside class="drawer" id="drawer" aria-label="Detail" role="dialog" aria-modal="true">
+  <div class="drawer-head"><strong id="drawerTitle" style="font-family:var(--font-head);font-size:16px">Detail</strong><div class="flex gap-1"><a class="btn btn-secondary btn-sm hidden" id="drawerFull" href="#"><i data-lucide="maximize-2"></i>Halaman penuh</a><button class="icon-btn" style="width:34px;height:34px" type="button" data-drawer-close aria-label="Tutup"><i data-lucide="x"></i></button></div></div>
+  <div class="drawer-body" id="drawerBody"></div>
+</aside>
+<div class="modal" id="confirmModal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle">
+  <div class="modal-card"><div class="modal-head"><strong id="confirmTitle">Konfirmasi</strong></div><div class="modal-body"><p id="confirmMsg"></p></div>
+  <div class="modal-foot"><button class="btn btn-secondary" id="confirmCancel" type="button">Batal</button><button class="btn btn-primary" id="confirmOk" type="button">Ya</button></div></div>
+</div>
+<div class="modal" id="cmdk" role="dialog" aria-modal="true" aria-label="Pencarian cepat">
+  <div class="cmdk"><div class="cmdk-in"><i data-lucide="search"></i><input id="cmdkInput" type="text" placeholder="Cari barang, batch, supplier, PO, permintaan, atau menu…" autocomplete="off" aria-label="Cari"><kbd>Esc</kbd></div>
+  <div class="cmdk-list" id="cmdkList"></div><div class="cmdk-foot"><span><kbd>↑</kbd> <kbd>↓</kbd> pilih</span><span><kbd>Enter</kbd> buka</span><span>Pintasan: g d, g i, g s</span></div></div>
+</div>
+{% with msgs = get_flashed_messages(with_categories=true) %}{% if msgs %}<script type="application/json" id="flash-data">{{ msgs|tojson }}</script>{% endif %}{% endwith %}
+<script>window.MV_NAV={{ nav_search|tojson }};</script>
+<script src="{{ url_for('inventory.static', filename='vendor/lucide.min.js') }}"></script>
+<script src="{{ url_for('inventory.static', filename='vendor/chart.umd.min.js') }}"></script>
+<script src="{{ url_for('inventory.static', filename='js/app.js') }}"></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

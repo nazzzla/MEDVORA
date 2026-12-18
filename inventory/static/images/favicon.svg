@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="MEDVORA">
+  <rect width="48" height="48" rx="14" fill="#087F73"/>
+  <path d="M12 33V17.5L24 28l12-10.5V33" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 8.5v9M19.5 13h9" stroke="#DDF3EB" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M12 39h24" stroke="#DDF3EB" stroke-opacity=".6" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

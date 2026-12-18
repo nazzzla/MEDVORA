@@ -1,0 +1,12 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, pagination with context %}
+{% block title %}Purchase Request{% endblock %}
+{% block content %}
+{% call page_header("Purchase Request", "Pengajuan kebutuhan pengadaan. Setelah disetujui, dapat dikonversi menjadi Purchase Order.") %}
+  {% if can('pr.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.pr_new') }}"><i data-lucide="file-plus"></i>Buat purchase request</a>{% endif %}
+{% endcall %}
+<div class="flex gap-1 wrap mb-3">{% for s,c in counts.items() %}<a class="chip" style="text-decoration:none;{{ 'outline:2px solid var(--primary)' if args.get('status')==s }}" href="?{{ qs(status=(None if args.get('status')==s else s), page=None) }}">{% if s=='Pending Approval' %}Menunggu Persetujuan{% elif s=='Approved' %}Disetujui{% elif s=='Rejected' %}Ditolak{% elif s=='Converted' %}Menjadi PO{% else %}{{ s }}{% endif %} <b>{{ c }}</b></a>{% endfor %}</div>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Pemohon</th><th>Alasan</th><th>Prioritas</th><th class="r">Estimasi nilai</th><th>Status</th></tr></thead><tbody>
+{% for p in page.items %}<tr class="link-row" data-href="{{ url_for('inventory.pr_detail', pr_id=p.id) }}" tabindex="0"><td class="mono"><a href="{{ url_for('inventory.pr_detail', pr_id=p.id) }}">{{ p.number }}</a></td><td>{{ p.request_date|fdate }}</td><td>{{ p.requester.full_name if p.requester else '—' }}</td><td style="max-width:300px">{{ p.reason or '—' }}</td><td>{{ status_badge(p.priority) }}</td><td class="r num">{{ p.estimated_total|rupiah }}</td><td>{{ status_badge(p.status) }}</td></tr>
+{% else %}<tr><td colspan="7">{{ empty('Belum ada purchase request', 'Buat dari halaman ini atau dari rekomendasi MEDVORA Insights.', 'file-pen-line') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>
+{% endblock %}

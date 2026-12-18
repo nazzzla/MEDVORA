@@ -1,0 +1,31 @@
+{% extends "inventory/_bare.html" if request.args.get('drawer') else "inventory/base.html" %}
+{% from "inventory/macros.html" import status_badge, badge, stock_bar, empty, csrf, page_header with context %}
+{% set dr = request.args.get('drawer') %}
+{% block title %}{{ item.name }}{% endblock %}
+{% block content %}
+<div data-drawer-title="{{ item.name }}" data-recent='{{ {"title": item.name, "sub": item.code, "url": url_for("inventory.item_detail", item_id=item.id)}|tojson|forceescape }}'></div>
+{% if not dr %}{% call page_header(item.name, item.code ~ ' · ' ~ item.category.name) %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.items') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+  {% if can('items.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.item_edit', item_id=item.id) }}"><i data-lucide="pencil"></i>Ubah</a>{% endif %}
+{% endcall %}{% endif %}
+<div style="display:grid;gap:16px;grid-template-columns:{{ '1fr' if dr else 'repeat(12,1fr)' }}">
+  <div class="card card-pad" style="{{ '' if dr else 'grid-column:span 7' }}">
+    <div class="flex between items-center"><div class="flex items-center gap-2"><span class="icon-tile"><i data-lucide="{{ item.category.icon or 'package' }}"></i></span><div><div class="cell-main" style="font-size:16px">{{ item.name }}</div><div class="cell-sub">{{ item.code }} · {{ item.kind }} · {{ item.brand or 'tanpa merek' }}</div></div></div>{% if s %}{{ status_badge(s.status) }}{% endif %}</div>
+    {% if s %}<div class="stat-grid mt-3">
+      <div class="stat"><b>{{ s.P|num }}</b><span>Stok fisik</span></div><div class="stat"><b>{{ s.A|num }}</b><span>Tersedia</span></div><div class="stat"><b>{{ s.R|num }}</b><span>Dialokasikan</span></div>
+      <div class="stat"><b>{{ s.Q|num }}</b><span>Karantina</span></div><div class="stat"><b>{{ s.E|num }}</b><span>Kedaluwarsa/rusak</span></div><div class="stat"><b>{{ in_transit|num }}</b><span>Dalam perjalanan</span></div></div>
+    <div class="mt-3">{{ stock_bar(s.A, item.min_stock, item.max_stock) }}</div>{% endif %}
+    <dl class="dl mt-3"><dt>Satuan</dt><dd>{{ item.unit }}</dd><dt>Harga satuan</dt><dd>{{ item.unit_price|rupiah }}</dd><dt>Stok min / safety / maks</dt><dd>{{ item.min_stock }} / {{ item.safety_stock }} / {{ item.max_stock }}</dd><dt>Supplier utama</dt><dd>{{ item.supplier.name if item.supplier else '—' }}</dd><dt>Metode alokasi</dt><dd>{{ 'FEFO (kedaluwarsa terdekat lebih dulu)' if item.has_expiry else 'FIFO (masuk lebih dulu keluar lebih dulu)' }}</dd><dt>Barcode</dt><dd class="mono">{{ item.barcode }}</dd><dt>Deskripsi</dt><dd>{{ item.description or '—' }}</dd></dl>
+  </div>
+  <div class="card card-pad" style="{{ '' if dr else 'grid-column:span 5' }}"><h3>Pemakaian 30 hari</h3><p class="muted small">Pemakaian klinis harian ({{ item.unit }})</p><div class="chart-box short mt-2"><canvas data-trend='{{ trend|tojson|forceescape }}'></canvas></div>
+    <div class="flex gap-3 mt-3" style="align-items:center"><img alt="Barcode {{ item.barcode }}" src="{{ url_for('inventory.item_barcode', item_id=item.id) }}" style="height:64px;background:#fff;border-radius:8px;padding:4px"><img alt="QR {{ item.code }}" src="{{ url_for('inventory.item_barcode', item_id=item.id, type='qr') }}" style="height:64px;background:#fff;border-radius:8px;padding:4px"></div></div>
+  <div class="card" style="{{ '' if dr else 'grid-column:span 12' }}"><div class="card-head"><div><h3>Batch &amp; lokasi</h3><p>Stok per batch dan lokasi penyimpanan</p></div></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Batch</th><th>Lokasi</th><th>Kedaluwarsa</th><th class="r">Fisik</th><th class="r">Tersedia</th><th>Kondisi</th></tr></thead><tbody>
+    {% for b in balances %}<tr><td class="mono">{{ b.batch.batch_no }}</td><td>{{ b.warehouse.name }}</td><td>{% if b.batch.expiry_date %}{{ b.batch.expiry_date|fdate }} <span class="muted small">({{ b.batch.days_left() }} hr)</span> {{ status_badge(b.batch.expiry_class()) }}{% else %}—{% endif %}</td><td class="r num">{{ b.quantity }}</td><td class="r num">{{ b.available }}</td><td>{{ status_badge(b.batch.condition) }}{% if b.quarantined %} {{ status_badge('Karantina') }}{% endif %}</td></tr>
+    {% else %}<tr><td colspan="6">{{ empty('Tidak ada stok', 'Barang ini tidak memiliki stok fisik di lokasi mana pun.', 'package-open') }}</td></tr>{% endfor %}</tbody></table></div></div>
+  <div class="card" style="{{ '' if dr else 'grid-column:span 12' }}"><div class="card-head"><div><h3>Pergerakan terakhir</h3><p>10 transaksi terakhir dari buku besar stok</p></div>{% if can('reports.view') %}<a class="small" href="{{ url_for('inventory.report_view', key='stockcard', item_id=item.id) }}">Kartu stok lengkap</a>{% endif %}</div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Tanggal</th><th>Tipe</th><th>Referensi</th><th class="r">Masuk</th><th class="r">Keluar</th><th class="r">Saldo</th></tr></thead><tbody>
+    {% for m in moves %}<tr><td class="nowrap">{{ m.movement_date|fdate(True) }}</td><td>{{ m.type }}</td><td class="mono">{{ m.ref_no or '—' }}</td><td class="r num">{{ m.qty_in or '' }}</td><td class="r num">{{ m.qty_out or '' }}</td><td class="r num">{{ m.balance_after }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted center">Belum ada transaksi.</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, csrf, stepper with context %}
+{% from "inventory/_history.html" import history_list with context %}
+{% block title %}{{ r.number }}{% endblock %}
+{% block content %}
+{% set bad = r.status in ('Ditolak','Dibatalkan') %}
+{% call page_header(r.number, r.department.name ~ ' · ' ~ r.request_date|fdate) %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.requests') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+  {% if r.status=='Draft' and can('requests.create') %}<form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}">{{ csrf() }}<input type="hidden" name="action" value="submit"><button class="btn btn-primary"><i data-lucide="send"></i>Ajukan</button></form>{% endif %}
+  {% if r.status in ('Draft','Diajukan') and can('requests.create') %}<form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" data-confirm="Batalkan permintaan ini?" data-danger="1">{{ csrf() }}<input type="hidden" name="action" value="cancel"><button class="btn btn-danger-soft"><i data-lucide="ban"></i>Batalkan</button></form>{% endif %}
+{% endcall %}
+<div class="card card-pad mb-3">{{ stepper(steps, cur, bad) }}</div>
+<div class="bento">
+  <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Informasi</h3>{{ status_badge(r.status) }}</div>
+    <dl class="dl"><dt>Unit</dt><dd>{{ r.department.name }}</dd><dt>Prioritas</dt><dd>{{ status_badge(r.priority) }}</dd><dt>Pemohon</dt><dd>{{ r.requester.full_name if r.requester else '—' }}</dd><dt>Dibutuhkan</dt><dd>{{ r.needed_date|fdate if r.needed_date else '—' }}</dd>{% if est %}<dt>Estimasi</dt><dd>{{ est|fdate }}</dd>{% endif %}<dt>Disetujui oleh</dt><dd>{{ r.approved_by.full_name if r.approved_by else '—' }}</dd>{% if r.rejection_reason %}<dt>Alasan penolakan</dt><dd style="color:var(--danger)">{{ r.rejection_reason }}</dd>{% endif %}<dt>Catatan</dt><dd>{{ r.notes or '—' }}</dd></dl>
+    {% if tr %}<div class="sum-box mt-3"><div class="small muted">Distribusi terkait</div><a class="cell-main" href="{{ url_for('inventory.transfer_detail', transfer_id=tr.id) }}">{{ tr.number }}</a> {{ status_badge(tr.status) }}</div>{% endif %}</div>
+  <div class="card span-8">
+    <form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" id="reqForm">{{ csrf() }}
+    <div class="card-head"><div><h3>Rincian barang</h3>{% if r.status=='Diajukan' and can('requests.approve') %}<p>Sesuaikan jumlah disetujui bila perlu (tidak boleh melebihi jumlah diminta).</p>{% endif %}</div></div>
+    <div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th class="r">Diminta</th><th class="r">Disetujui</th><th class="r">Terpenuhi</th>{% if avail %}<th class="r">Tersedia (gudang)</th>{% endif %}</tr></thead><tbody>
+    {% for d in r.details %}<tr><td><div class="cell-main">{{ d.item.name }}</div><div class="cell-sub">{{ d.item.code }}</div></td><td class="r num">{{ d.requested_qty }} {{ d.item.unit }}</td>
+      <td class="r num">{% if r.status=='Diajukan' and can('requests.approve') %}<input class="input sm" style="width:90px;text-align:right" type="number" name="approved_{{ d.id }}" min="0" max="{{ d.requested_qty }}" value="{{ d.requested_qty }}">{% else %}{{ d.approved_qty if r.status not in ('Draft','Diajukan') else '—' }}{% endif %}</td>
+      <td class="r num">{{ d.fulfilled_qty if d.fulfilled_qty else '—' }}</td>{% if avail %}<td class="r num" style="color:{{ 'var(--danger)' if avail.get(d.item_id,0) < d.requested_qty else 'inherit' }}">{{ avail.get(d.item_id, 0) }}</td>{% endif %}</tr>{% endfor %}</tbody></table></div>
+    {% if r.status=='Diajukan' and can('requests.approve') %}
+    <div class="flex gap-2" style="justify-content:flex-end;padding:16px 20px;border-top:1px solid var(--border)"><button class="btn btn-danger-soft" type="button" data-modal-open="rejectModal"><i data-lucide="x"></i>Tolak</button><button class="btn btn-primary" name="action" value="approve" type="submit"><i data-lucide="check"></i>Setujui</button></div>{% endif %}
+    </form>
+    {% if r.status=='Disetujui' and can('requests.process') %}
+    <form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" class="flex gap-2 items-center" style="padding:16px 20px;border-top:1px solid var(--border)" data-confirm="Alokasikan stok (reservasi) dan siapkan distribusi?">{{ csrf() }}<input type="hidden" name="action" value="process">
+      <div class="field" style="min-width:240px"><label>Ambil dari gudang</label><select class="input" name="source_id">{% for w in whs if w.type=='Gudang' %}<option value="{{ w.id }}">{{ w.name }}</option>{% endfor %}</select></div><div class="grow"></div><button class="btn btn-primary" type="submit"><i data-lucide="package-check"></i>Proses &amp; alokasikan stok</button></form>{% endif %}
+    {% if r.status=='Diproses' and can('transfers.manage') %}<form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" class="flex" style="justify-content:flex-end;padding:16px 20px;border-top:1px solid var(--border)" data-confirm="Kirim barang? Stok gudang asal akan berkurang.">{{ csrf() }}<input type="hidden" name="action" value="dispatch"><button class="btn btn-primary"><i data-lucide="truck"></i>Kirim barang</button></form>{% endif %}
+    {% if r.status=='Dikirim' and can('transfers.receive') %}<form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" class="flex" style="justify-content:flex-end;padding:16px 20px;border-top:1px solid var(--border)" data-confirm="Konfirmasi barang telah diterima fisik di unit?">{{ csrf() }}<input type="hidden" name="action" value="receive"><button class="btn btn-primary"><i data-lucide="package-check"></i>Konfirmasi penerimaan</button></form>{% endif %}
+    {% if r.status=='Diterima' and can('requests.process') %}<form method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}" class="flex" style="justify-content:flex-end;padding:16px 20px;border-top:1px solid var(--border)">{{ csrf() }}<input type="hidden" name="action" value="complete"><button class="btn btn-primary"><i data-lucide="check-check"></i>Selesaikan permintaan</button></form>{% endif %}
+  </div>
+  <div class="card card-pad span-12"><h3 class="mb-2">Riwayat persetujuan &amp; status</h3>{{ history_list(history) }}</div>
+</div>
+<div class="modal" id="rejectModal"><form class="modal-card" method="post" action="{{ url_for('inventory.request_action', req_id=r.id) }}">{{ csrf() }}<input type="hidden" name="action" value="reject"><div class="modal-head"><strong>Tolak permintaan</strong></div><div class="modal-body"><div class="field"><label>Alasan penolakan *</label><input class="input" name="reason" required maxlength="200"></div></div><div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Batal</button><button class="btn btn-danger" type="submit">Tolak permintaan</button></div></form></div>
+{% endblock %}

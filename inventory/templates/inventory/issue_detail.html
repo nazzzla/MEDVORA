@@ -1,0 +1,17 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, csrf with context %}
+{% block title %}{{ i.number }}{% endblock %}
+{% block content %}
+{% call page_header(i.number, 'Pengeluaran barang · ' ~ i.issue_date|fdate) %}
+  <a class="btn btn-secondary" href="{{ url_for('inventory.issues') }}"><i data-lucide="arrow-left"></i>Kembali</a>
+  {% if i.status=='Draft' and can('issues.manage') %}<form method="post" action="{{ url_for('inventory.issue_confirm', issue_id=i.id) }}" data-confirm="Konfirmasi pengeluaran {{ i.number }}? Stok akan berkurang.">{{ csrf() }}<button class="btn btn-primary"><i data-lucide="check-check"></i>Konfirmasi</button></form>{% endif %}
+  {% if i.status in ('Draft','Confirmed') and can('transactions.cancel') %}<button class="btn btn-danger-soft" data-modal-open="cancelModal"><i data-lucide="ban"></i>Batalkan</button>{% endif %}
+{% endcall %}
+<div class="bento">
+  <div class="card card-pad span-4"><div class="flex between items-center mb-2"><h3>Informasi</h3>{{ status_badge(i.status) }}</div>
+    <dl class="dl"><dt>Dari lokasi</dt><dd>{{ i.warehouse.name }}</dd><dt>Unit tujuan</dt><dd>{{ i.department.name if i.department else '—' }}</dd><dt>Tujuan</dt><dd>{{ i.purpose }}</dd><dt>Dihitung pemakaian</dt><dd>{{ 'Ya (masuk analisis pemakaian)' if i.is_consumption else 'Tidak' }}</dd><dt>Petugas</dt><dd>{{ i.issued_by.full_name if i.issued_by else '—' }}</dd><dt>Dikonfirmasi</dt><dd>{{ i.confirmed_at|fdate(True) if i.confirmed_at else '—' }}</dd><dt>Catatan</dt><dd>{{ i.notes or '—' }}</dd></dl></div>
+  <div class="card span-8"><div class="card-head"><div><h3>Rincian &amp; alokasi batch</h3><p>{{ 'Batch dipilih otomatis (FEFO untuk barang berkedaluwarsa, FIFO untuk lainnya).' if i.status=='Confirmed' else 'Batch ditentukan saat konfirmasi.' }}</p></div></div><div class="table-wrap"><table class="table"><thead><tr><th>Barang</th><th>Batch</th><th>Kedaluwarsa</th><th class="r">Jumlah</th><th class="r">Nilai</th></tr></thead><tbody>
+  {% for d in i.details %}<tr><td><div class="cell-main">{{ d.item.name }}</div><div class="cell-sub">{{ d.item.code }}</div></td><td class="mono">{{ d.batch.batch_no if d.batch else '—' }}</td><td>{{ d.batch.expiry_date|fdate if d.batch and d.batch.expiry_date else '—' }}</td><td class="r num">{{ d.quantity }} {{ d.item.unit }}</td><td class="r num">{{ (d.quantity*d.unit_cost)|rupiah }}</td></tr>{% endfor %}</tbody></table></div></div>
+</div>
+{% if can('transactions.cancel') %}<div class="modal" id="cancelModal"><form class="modal-card" method="post" action="{{ url_for('inventory.issue_cancel', issue_id=i.id) }}">{{ csrf() }}<div class="modal-head"><strong>Batalkan pengeluaran</strong></div><div class="modal-body"><p class="muted small mb-2">Stok dikembalikan lewat jurnal pembalik pada ledger; riwayat asli tetap tersimpan.</p><div class="field"><label>Alasan *</label><input class="input" name="reason" required maxlength="200"></div></div><div class="modal-foot"><button type="button" class="btn btn-secondary" data-modal-close>Tutup</button><button class="btn btn-danger" type="submit">Batalkan</button></div></form></div>{% endif %}
+{% endblock %}

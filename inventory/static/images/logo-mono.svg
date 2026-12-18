@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none" role="img" aria-label="MEDVORA monochrome">
+  <rect x="1.5" y="1.5" width="45" height="45" rx="13" stroke="currentColor" stroke-width="3"/>
+  <path d="M12 33V17.5L24 28l12-10.5V33" stroke="currentColor" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M24 8.5v9M19.5 13h9" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"/>
+  <path d="M12 39h24" stroke="currentColor" stroke-opacity=".55" stroke-width="2.4" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,10 @@
+{% extends "inventory/base.html" %}
+{% block title %}{{ code or 'Error' }}{% endblock %}
+{% block content %}
+<div class="error-page"><div>
+  <div class="error-code">{{ code }}</div>
+  <h1 style="margin-top:10px">{{ title }}</h1>
+  <p class="muted mt-1" style="max-width:460px;margin-inline:auto">{{ message }}</p>
+  <div class="flex gap-2 mt-3" style="justify-content:center"><a class="btn btn-primary" href="{{ url_for('inventory.dashboard') }}"><i data-lucide="layout-dashboard"></i>Ke Dashboard</a><a class="btn btn-secondary" href="javascript:history.back()">Kembali</a></div>
+</div></div>
+{% endblock %}

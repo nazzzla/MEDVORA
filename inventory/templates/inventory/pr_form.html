@@ -1,0 +1,18 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, csrf with context %}
+{% block title %}Purchase Request Baru{% endblock %}
+{% macro line(row={}) %}
+<tr><td style="min-width:300px"><select class="input" name="item_id" data-item required><option value="">Pilih barang</option>{% for it in items %}<option value="{{ it.id }}" data-price="{{ it.unit_price|int }}" data-unit="{{ it.unit }}" {{ 'selected' if row.get('item_id')|string==it.id|string }}>{{ it.code }} · {{ it.name }}</option>{% endfor %}</select></td>
+<td><input class="input" type="number" name="quantity" data-q min="1" value="{{ row.get('quantity','') }}" required style="width:110px"> <span class="tiny muted" data-unit></span></td><td><input class="input" type="number" name="est_unit_cost" data-p min="0" value="{{ row.get('est_unit_cost','') }}" style="width:130px"></td><td class="r num nowrap" data-sub>Rp 0</td>
+<td><button type="button" class="btn btn-ghost btn-sm btn-icon" data-remove aria-label="Hapus baris"><i data-lucide="trash-2"></i></button></td></tr>
+{% endmacro %}
+{% block content %}
+{% call page_header("Purchase request baru", "Ajukan kebutuhan pengadaan lengkap dengan alasan dan estimasi biaya.") %}<a class="btn btn-secondary" href="{{ url_for('inventory.purchase_requests') }}"><i data-lucide="arrow-left"></i>Kembali</a>{% endcall %}
+<form method="post" class="bento">{{ csrf() }}
+  <div class="card card-pad span-12"><div class="form-grid"><div class="field col-8"><label>Alasan pengadaan *</label><input class="input" name="reason" required maxlength="255" value="{{ form.get('reason','') }}" placeholder="Mis. stok di bawah minimum, kebutuhan program baru"></div><div class="field col-4"><label>Prioritas</label><select class="input" name="priority">{% for p in ['Rendah','Normal','Tinggi','Urgen'] %}<option {{ 'selected' if form.get('priority','Normal')==p }}>{{ p }}</option>{% endfor %}</select></div></div></div>
+  <div class="card span-12" data-lines><div class="card-head"><h3>Barang yang diajukan</h3><button class="btn btn-secondary btn-sm" type="button" data-add-line><i data-lucide="plus"></i>Tambah baris</button></div>
+    <div class="table-wrap"><table class="lines"><thead><tr><th>Barang</th><th>Jumlah</th><th>Estimasi harga satuan</th><th class="r">Subtotal</th><th></th></tr></thead><tbody>{% for r in rows %}{{ line(r) }}{% endfor %}</tbody></table><template>{{ line() }}</template></div>
+    <div class="flex between items-center" style="padding:14px 20px;border-top:1px solid var(--border)"><span class="muted"><span data-count>0</span> baris</span><strong>Estimasi total: <span data-total>Rp 0</span></strong></div></div>
+  <div class="span-12 flex gap-2" style="justify-content:flex-end"><a class="btn btn-secondary" href="{{ url_for('inventory.purchase_requests') }}">Batal</a><button class="btn btn-secondary" name="action" value="draft" type="submit"><i data-lucide="save"></i>Simpan draft</button><button class="btn btn-primary" name="action" value="submit" type="submit"><i data-lucide="send"></i>Ajukan</button></div>
+</form>
+{% endblock %}

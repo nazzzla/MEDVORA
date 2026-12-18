@@ -1,0 +1,13 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, badge, csrf with context %}
+{% block title %}Pengaturan{% endblock %}
+{% block content %}
+{% call page_header("Pengaturan", "Parameter sistem yang berlaku. Perubahan parameter dilakukan melalui konfigurasi lingkungan, bukan UI, agar terdokumentasi.") %}{% endcall %}
+<div class="bento">
+ <div class="card card-pad span-6"><h3>Aplikasi</h3><dl class="dl mt-2"><dt>Versi</dt><dd>{{ version }}</dd><dt>Lingkungan</dt><dd>{{ cfg.get('ENV_NAME','development') }}</dd><dt>Mode demo</dt><dd>{{ 'Aktif' if cfg.get('DEMO_MODE') else 'Nonaktif' }}</dd><dt>Nama rumah sakit</dt><dd>{{ cfg.get('HOSPITAL_NAME') }}</dd><dt>Zona waktu</dt><dd>Asia/Jakarta</dd></dl></div>
+ <div class="card card-pad span-6"><h3>Parameter MEDVORA Insights</h3><dl class="dl mt-2"><dt>Jendela pemakaian</dt><dd>{{ window }} hari terakhir</dd><dt>Minimum transaksi</dt><dd>{{ min_tx }} transaksi</dd><dt>Minimum rentang hari</dt><dd>{{ min_days }} hari</dd><dt>Lead time bawaan</dt><dd>{{ lead }} hari (bila supplier tidak diketahui)</dd></dl><p class="muted small mt-2">Insights berbasis aturan dan rumus transparan, bukan AI/machine learning.</p></div>
+ <div class="card card-pad span-6"><h3>Pemeliharaan</h3><p class="muted small mb-2">Notifikasi dihitung dari kondisi database dan otomatis hilang saat kondisi terselesaikan.</p><form method="post" action="{{ url_for('inventory.settings_action') }}">{{ csrf() }}<input type="hidden" name="action" value="sync"><button class="btn btn-secondary"><i data-lucide="refresh-cw"></i>Hitung ulang notifikasi</button></form></div>
+ {% if cfg.get('DEMO_MODE') and cfg.get('ENV_NAME') != 'production' %}<div class="card card-pad span-6"><h3>Data demo</h3><p class="muted small mb-2">Mengganti seluruh data dengan dataset simulasi baru (±1 menit). Hanya tersedia pada mode demo.</p><form method="post" action="{{ url_for('inventory.settings_action') }}" data-confirm="Reset seluruh data ke dataset demo? Semua data saat ini akan dihapus." data-danger="1" data-ok="Ya, reset data">{{ csrf() }}<input type="hidden" name="action" value="reset_demo"><button class="btn btn-danger-soft"><i data-lucide="database-backup"></i>Reset data demo</button></form></div>{% endif %}
+ <div class="card card-pad span-12"><h3>Peran dan izin</h3><div class="flex wrap gap-2 mt-2">{% for k,n,d in roles %}<div class="sum-box" style="min-width:260px;flex:1"><strong>{{ n }}</strong><div class="muted small">{{ d }}</div><div class="tiny mt-1">{{ 'Semua izin' if '*' in role_perms[k] else role_perms[k]|length ~ ' izin' }}</div></div>{% endfor %}</div></div>
+</div>
+{% endblock %}

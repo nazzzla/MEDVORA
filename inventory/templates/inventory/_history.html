@@ -1,0 +1,6 @@
+{% macro history_list(history) %}
+<div class="timeline">
+{% for h in history %}<div class="tl-item"><span class="tl-dot {{ 'success' if h.to_status in ('Disetujui','Approved','Selesai','Diterima','Received','Converted') else 'danger' if h.to_status in ('Ditolak','Rejected','Dibatalkan','Cancelled') else 'info' }}"><i data-lucide="{{ 'check' if h.to_status in ('Disetujui','Approved','Selesai','Diterima') else 'x' if h.to_status in ('Ditolak','Rejected','Dibatalkan','Cancelled') else 'arrow-right' }}" style="width:15px;height:15px"></i></span><div><strong>{{ h.action }}{% if h.to_status %} → {{ h.to_status }}{% endif %}</strong><div class="t">{{ h.user.full_name if h.user else 'Sistem' }} · {{ h.created_at|fdate(True) }}{% if h.note %}<br>{{ h.note }}{% endif %}</div></div></div>
+{% else %}<span class="muted small">Belum ada riwayat.</span>{% endfor %}
+</div>
+{% endmacro %}

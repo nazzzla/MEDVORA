@@ -1,0 +1,52 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, badge, empty, pagination, sort_th, stock_bar, csrf with context %}
+{% block title %}Master Barang{% endblock %}
+{% block content %}
+{% call page_header("Master Barang", "Kelola data barang medis dan nonmedis, parameter stok, serta status persediaannya.") %}
+  <div class="flex" style="position:relative"><input class="input sm" style="width:210px" data-barcode-lookup placeholder="Scan / ketik barcode + Enter" aria-label="Pencarian barcode"></div>
+  <a class="btn btn-secondary" href="{{ url_for('inventory.items_export', **request.args) }}"><i data-lucide="file-spreadsheet"></i>Ekspor Excel</a>
+  {% if can('items.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.item_new') }}"><i data-lucide="plus"></i>Tambah barang</a>{% endif %}
+{% endcall %}
+<div class="card">
+  <form class="filters" method="get" data-autosubmit>
+    <div class="field grow"><label for="q">Cari</label><div class="input-group"><i data-lucide="search"></i><input class="input" id="q" name="q" value="{{ args.get('q','') }}" placeholder="Nama, kode, barcode, atau merek"></div></div>
+    <div class="field"><label for="category">Kategori</label><select class="input" id="category" name="category"><option value="">Semua</option>{% for c in cats %}<option value="{{ c.id }}" {{ 'selected' if args.get('category')|string == c.id|string }}>{{ c.name }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="kind">Jenis</label><select class="input" id="kind" name="kind"><option value="">Semua</option>{% for k in ['Medis','Nonmedis'] %}<option {{ 'selected' if args.get('kind')==k }}>{{ k }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="status">Status stok</label><select class="input" id="status" name="status"><option value="">Semua</option>{% for s in statuses %}<option {{ 'selected' if args.get('status')==s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="field"><label for="active">Status barang</label><select class="input" id="active" name="active">{% for s in ['Aktif','Nonaktif','Semua'] %}<option {{ 'selected' if args.get('active','Aktif')==s }}>{{ s }}</option>{% endfor %}</select></div>
+    <div class="seg" role="group" aria-label="Tampilan"><a href="?{{ qs(v='table', page=None) }}" class="{{ 'on' if view=='table' }}" aria-label="Tabel"><i data-lucide="table"></i></a><a href="?{{ qs(v='card', page=None) }}" class="{{ 'on' if view=='card' }}" aria-label="Kartu"><i data-lucide="layout-grid"></i></a></div>
+    <button class="btn btn-primary btn-sm" type="submit"><i data-lucide="filter"></i>Terapkan</button>
+    <a class="btn btn-ghost btn-sm" href="{{ url_for('inventory.items') }}">Reset</a>
+    {% if saved_filter and not request.query_string %}<a class="btn btn-secondary btn-sm" href="?{{ saved_filter }}"><i data-lucide="bookmark"></i>Filter tersimpan</a>{% endif %}
+    <button class="btn btn-ghost btn-sm" type="button" data-save-filter="items" title="Simpan filter saat ini"><i data-lucide="bookmark-plus"></i></button>
+  </form>
+  {% if view == 'card' %}
+    <div class="card-body">{% if page.items %}<div class="grid-cards">
+      {% for r in page.items %}{% set it=r.item %}{% set s=r.s %}
+      <a class="card item-card" href="{{ url_for('inventory.item_detail', item_id=it.id) }}" data-drawer="{{ url_for('inventory.item_detail', item_id=it.id) }}" data-title="{{ it.name }}">
+        <div class="flex between items-center"><span class="icon-tile"><i data-lucide="{{ it.category.icon or 'package' }}"></i></span>{% if s %}{{ status_badge(s.status) }}{% endif %}</div>
+        <div><div class="cell-main">{{ it.name }}</div><div class="cell-sub">{{ it.code }} · {{ it.category.name }}</div></div>
+        {% if s %}{{ stock_bar(s.A, it.min_stock, it.max_stock) }}{% endif %}
+        <div class="flex between small muted"><span>{{ it.unit_price|rupiah }} / {{ it.unit }}</span><span>{{ it.kind }}</span></div>
+      </a>{% endfor %}</div>{% else %}{{ empty('Barang tidak ditemukan', 'Ubah kata kunci atau filter pencarian Anda.', 'package-search') }}{% endif %}</div>
+  {% else %}
+  <div class="table-wrap"><table class="table">
+    <thead><tr>{{ sort_th('Kode','code') }}{{ sort_th('Nama barang','name') }}{{ sort_th('Kategori','category') }}<th>Jenis</th><th>Satuan</th>{{ sort_th('Harga','price','','','r') }}<th>Stok tersedia</th><th>Status stok</th><th><span class="sr-only">Aksi</span></th></tr></thead>
+    <tbody>
+    {% for r in page.items %}{% set it=r.item %}{% set s=r.s %}
+    <tr class="link-row" data-drawer="{{ url_for('inventory.item_detail', item_id=it.id) }}" data-title="{{ it.name }}" tabindex="0">
+      <td class="mono">{{ it.code }}</td>
+      <td><div class="cell-main">{{ it.name }}</div><div class="cell-sub">{{ it.brand or '—' }}{% if it.status == 'Nonaktif' %} · {{ badge('Nonaktif') }}{% endif %}</div></td>
+      <td>{{ it.category.name }}</td><td>{{ it.kind }}</td><td>{{ it.unit }}</td><td class="r num">{{ it.unit_price|rupiah }}</td>
+      <td style="min-width:170px">{% if s %}{{ stock_bar(s.A, it.min_stock, it.max_stock) }}{% else %}—{% endif %}</td>
+      <td>{% if s %}{{ status_badge(s.status) }}{% else %}—{% endif %}</td>
+      <td class="nowrap"><a class="btn btn-ghost btn-sm btn-icon" href="{{ url_for('inventory.item_detail', item_id=it.id) }}" aria-label="Buka halaman {{ it.name }}"><i data-lucide="external-link"></i></a>
+        {% if can('items.manage') %}<a class="btn btn-ghost btn-sm btn-icon" href="{{ url_for('inventory.item_edit', item_id=it.id) }}" aria-label="Ubah {{ it.name }}"><i data-lucide="pencil"></i></a>
+        <form method="post" action="{{ url_for('inventory.item_toggle', item_id=it.id) }}" style="display:inline" data-confirm="{{ 'Nonaktifkan' if it.status=='Aktif' else 'Aktifkan kembali' }} {{ it.name }}?">{{ csrf() }}<button class="btn btn-ghost btn-sm btn-icon" type="submit" aria-label="Ubah status"><i data-lucide="{{ 'toggle-right' if it.status=='Aktif' else 'toggle-left' }}"></i></button></form>{% endif %}</td>
+    </tr>
+    {% else %}<tr><td colspan="9">{{ empty('Barang tidak ditemukan', 'Ubah kata kunci atau filter pencarian Anda.', 'package-search') }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  {% endif %}
+  {{ pagination(page) }}
+</div>
+{% endblock %}

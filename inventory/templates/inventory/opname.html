@@ -1,0 +1,11 @@
+{% extends "inventory/base.html" %}
+{% from "inventory/macros.html" import page_header, status_badge, empty, pagination with context %}
+{% block title %}Stock Opname{% endblock %}
+{% block content %}
+{% call page_header("Stock Opname", "Penghitungan fisik berkala. Selisih tidak mengubah stok sampai disetujui Kepala Inventory dan penyesuaian diposting.") %}
+  {% if can('opname.manage') %}<a class="btn btn-primary" href="{{ url_for('inventory.opname_new') }}"><i data-lucide="clipboard-check"></i>Opname baru</a>{% endif %}{% endcall %}
+<div class="flex gap-1 wrap mb-3">{% for s,c in counts.items() %}<a class="chip" style="text-decoration:none;{{ 'outline:2px solid var(--primary)' if args.get('status')==s }}" href="?{{ qs(status=(None if args.get('status')==s else s), page=None) }}">{{ s }} <b>{{ c }}</b></a>{% endfor %}</div>
+<div class="card"><div class="table-wrap"><table class="table"><thead><tr><th>Nomor</th><th>Tanggal</th><th>Lokasi</th><th>Petugas</th><th class="r">Baris</th><th class="r">Selisih</th><th>Status</th></tr></thead><tbody>
+{% for o in page.items %}<tr class="link-row" data-href="{{ url_for('inventory.opname_detail', opname_id=o.id) }}" tabindex="0"><td class="mono"><a href="{{ url_for('inventory.opname_detail', opname_id=o.id) }}">{{ o.number }}</a></td><td>{{ o.opname_date|fdate }}</td><td>{{ o.warehouse.name }}</td><td>{{ o.counted_by.full_name if o.counted_by else '—' }}</td><td class="r num">{{ o.details|length }}</td><td class="r num">{% set v = o.details|selectattr('difference','ne',0)|list|length %}{{ v }} baris</td><td>{{ status_badge(o.status) }}</td></tr>
+{% else %}<tr><td colspan="7">{{ empty('Belum ada stock opname','Mulai penghitungan fisik untuk satu lokasi.', 'clipboard-check') }}</td></tr>{% endfor %}</tbody></table></div>{{ pagination(page) }}</div>
+{% endblock %}

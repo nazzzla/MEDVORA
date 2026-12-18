@@ -1,0 +1,106 @@
+{# Shared UI macros. Import with context: {% from "inventory/macros.html" import ... with context %} #}
+{% macro icon(name, cls='') %}<i data-lucide="{{ name }}" class="{{ cls }}" aria-hidden="true"></i>{% endmacro %}
+
+{% macro badge(text, tone='neutral', ic=None) -%}
+<span class="badge b-{{ tone }}">{% if ic %}<i data-lucide="{{ ic }}"></i>{% endif %}{{ text }}</span>
+{%- endmacro %}
+
+{# Status badge: looks up tone/icon in STATUS_META (summary service) or a generic map #}
+{% set LABELS = {'Confirmed':'Terkonfirmasi','Pending Approval':'Menunggu Persetujuan','Approved':'Disetujui','Ordered':'Dipesan','Partially Received':'Diterima Sebagian','Received':'Diterima Lengkap','Cancelled':'Dibatalkan','Converted':'Menjadi PO','Rejected':'Ditolak'} %}
+{% macro status_badge(status) -%}
+{% set m = STATUS_META.get(status) if STATUS_META else None %}
+{% set generic = {
+ 'Draft':('neutral','file-edit'),'Diajukan':('info','send'),'Disetujui':('success','check'),'Ditolak':('danger','x'),'Selesai':('success','check-check'),
+ 'Dikonfirmasi':('success','check-check'),'Dibatalkan':('neutral','ban'),'Diproses':('purple','loader'),'Siap Dikirim':('info','package'),'Dalam Perjalanan':('purple','truck'),
+ 'Diterima':('success','check-check'),'Sebagian':('warning','pie-chart'),'Dikirim':('info','send'),'Diterima Sebagian':('warning','pie-chart'),'Dipesan':('info','shopping-cart'),
+ 'Menunggu Persetujuan':('warning','clock'),'Dipenuhi Sebagian':('warning','pie-chart'),'Dipenuhi':('success','check-check'),'Ditutup':('neutral','lock'),
+ 'Aktif':('success','check-circle-2'),'Nonaktif':('neutral','circle-slash'),'Sedang Dihitung':('info','list-checks'),'Menunggu Review':('warning','clock'),
+ 'Penyesuaian Diterapkan':('success','check-check'),'Dalam Review':('warning','clock'),'Mendesak':('danger','siren'),'Urgen':('danger','siren'),'Tinggi':('danger','arrow-up'),'Normal':('neutral','minus'),'Rendah':('info','arrow-down'),
+ 'Rutin':('neutral','minus'),'Urgent':('danger','siren'),'Cito':('danger','siren'),'Terlambat':('danger','alarm-clock'),'Baik':('success','check'),'Rusak':('danger','x'),'Karantina':('purple','shield-alert'),
+ 'Confirmed':('success','check-check'),'Pending Approval':('warning','clock'),'Approved':('success','check'),'Ordered':('info','shopping-cart'),'Partially Received':('warning','pie-chart'),'Received':('success','check-check'),'Cancelled':('neutral','ban'),'Converted':('purple','repeat'),'Rejected':('danger','x'),
+ 'Dipakai':('info','lock'),'Dilepas':('neutral','unlock'),
+ 'Perhatian':('info','eye'),'Peringatan':('warning','alert-triangle'),'Kedaluwarsa':('danger','calendar-x'),'Aman':('success','shield-check'),
+} %}
+{% if m %}<span class="badge b-{{ m[0] }}" title="{{ m[2] }}"><i data-lucide="{{ m[1] }}"></i>{{ status }}</span>
+{%- else %}{% set g = generic.get(status, ('neutral', None)) %}<span class="badge b-{{ g[0] }}">{% if g[1] %}<i data-lucide="{{ g[1] }}"></i>{% endif %}{{ LABELS.get(status, status) }}</span>{% endif %}
+{%- endmacro %}
+
+{% macro page_header(title, subtitle=None) %}
+<div class="page-header">
+  <div><h1>{{ title }}</h1>{% if subtitle %}<p>{{ subtitle }}</p>{% endif %}</div>
+  <div class="page-actions">{{ caller() if caller else '' }}</div>
+</div>
+{% endmacro %}
+
+{% macro empty(title, text=None, ic='inbox') %}
+<div class="empty"><div class="ic"><i data-lucide="{{ ic }}"></i></div><strong>{{ title }}</strong>{% if text %}<span>{{ text }}</span>{% endif %}{{ caller() if caller else '' }}</div>
+{% endmacro %}
+
+{% macro csrf() %}<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">{% endmacro %}
+
+{% macro pagination(page, endpoint=None) %}
+{% if page.total > 0 %}
+<nav class="pagination" aria-label="Paginasi">
+  <span>Menampilkan {{ page.start }}–{{ page.end }} dari {{ page.total|num }} data</span>
+  {% if page.pages > 1 %}
+  <div class="pages">
+    {% if page.page > 1 %}<a href="?{{ qs(page=page.page-1) }}" aria-label="Sebelumnya"><i data-lucide="chevron-left"></i></a>{% else %}<span class="dis"><i data-lucide="chevron-left"></i></span>{% endif %}
+    {% for p in page.iter_pages() %}{% if p is none %}<span>…</span>{% elif p == page.page %}<span class="cur" aria-current="page">{{ p }}</span>{% else %}<a href="?{{ qs(page=p) }}">{{ p }}</a>{% endif %}{% endfor %}
+    {% if page.page < page.pages %}<a href="?{{ qs(page=page.page+1) }}" aria-label="Berikutnya"><i data-lucide="chevron-right"></i></a>{% else %}<span class="dis"><i data-lucide="chevron-right"></i></span>{% endif %}
+  </div>{% endif %}
+</nav>
+{% endif %}
+{% endmacro %}
+
+{% macro sort_th(label, key, args_sort=None, args_dir=None, cls='') %}
+{% set cur = request.args.get('sort') == key %}
+{% set nd = 'desc' if (cur and request.args.get('dir','asc') == 'asc') else 'asc' %}
+<th class="{{ cls }}"><a href="?{{ qs(sort=key, dir=nd, page=None) }}">{{ label }}{% if cur %}<i data-lucide="{{ 'arrow-up' if request.args.get('dir','asc')=='asc' else 'arrow-down' }}" style="width:13px;height:13px"></i>{% endif %}</a></th>
+{% endmacro %}
+
+{% macro stepper(steps, cur, bad=False) %}
+<div class="stepper" role="list" aria-label="Alur status">
+{% for s in steps %}{% set st = 'done' if loop.index0 < cur else ('cur' if loop.index0 == cur else '') %}
+  <div class="step {{ 'bad' if (bad and loop.index0 == cur) else st }}" role="listitem"><span class="n">{% if loop.index0 < cur %}<i data-lucide="check" style="width:15px;height:15px"></i>{% else %}{{ loop.index }}{% endif %}</span><span class="tx">{{ s }}</span></div>
+{% endfor %}
+</div>
+{% endmacro %}
+
+{% macro stock_bar(avail, min_stock, max_stock, tone=None) %}
+{% set mx = (max_stock or 1) %}{% set p = ((avail / mx) * 100)|round|int %}
+<div class="stock-bar"><div class="progress {{ tone or ('danger' if avail <= min_stock*0.5 else 'warning' if avail <= min_stock else '') }}"><span style="width:{{ [p,100]|min }}%"></span></div>
+<div class="nums"><span>{{ avail|num }}</span><span>min {{ min_stock|num }} · maks {{ max_stock|num }}</span></div></div>
+{% endmacro %}
+
+{% macro field(name, label, value='', type='text', required=False, errors=None, hint=None, cls='col-6', attrs='', placeholder='') %}
+<div class="field {{ cls }}{{ ' invalid' if errors and errors.get(name) }}">
+  <label for="f_{{ name }}">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  <input class="input" id="f_{{ name }}" type="{{ type }}" name="{{ name }}" value="{{ value if value is not none else '' }}" {{ 'required' if required }} placeholder="{{ placeholder }}" {{ attrs|safe }}>
+  {% if errors and errors.get(name) %}<span class="err">{{ errors[name] }}</span>{% elif hint %}<span class="hint">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro select(name, label, options, value='', required=False, errors=None, cls='col-6', blank=None, hint=None) %}
+<div class="field {{ cls }}{{ ' invalid' if errors and errors.get(name) }}">
+  <label for="f_{{ name }}">{{ label }}{% if required %} <span class="req" aria-hidden="true">*</span>{% endif %}</label>
+  <select class="input" id="f_{{ name }}" name="{{ name }}" {{ 'required' if required }}>
+    {% if blank is not none %}<option value="">{{ blank }}</option>{% endif %}
+    {% for o in options %}{% set v = o[0] if o is sequence and o is not string else o %}{% set l = o[1] if o is sequence and o is not string else o %}
+    <option value="{{ v }}" {{ 'selected' if value|string == v|string }}>{{ l }}</option>{% endfor %}
+  </select>
+  {% if errors and errors.get(name) %}<span class="err">{{ errors[name] }}</span>{% elif hint %}<span class="hint">{{ hint }}</span>{% endif %}
+</div>
+{% endmacro %}
+
+{% macro logo(size=38) %}
+<svg class="mark" width="{{ size }}" height="{{ size }}" viewBox="0 0 64 64" role="img" aria-label="MEDVORA"><rect width="64" height="64" rx="16" fill="var(--primary)"/><path d="M15 46V19.5c0-1.4 1.8-2 2.6-.9L32 36l14.4-17.4c.8-1 2.6-.5 2.6.9V46" fill="none" stroke="#fff" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round"/><rect x="26.5" y="40" width="11" height="3.6" rx="1.8" fill="#DDF3EB"/><rect x="30.2" y="36.3" width="3.6" height="11" rx="1.8" fill="#DDF3EB"/></svg>
+{% endmacro %}
+
+{% macro kpi(label, value, ic, tone='', href=None, desc=None, money=False, short=None) %}
+<{{ 'a' if href else 'div' }} class="card kpi span-3" {% if href %}href="{{ href }}"{% endif %}>
+  <div class="top"><span class="ic {{ tone }}"><i data-lucide="{{ ic }}"></i></span>{{ caller() if caller else '' }}</div>
+  <div class="value num" data-count-to="{{ value }}" {% if money %}data-money="1"{% endif %} {% if short %}data-short="{{ short }}"{% endif %}>{{ (value|rupiah) if money else (value|num) }}</div>
+  <div class="label">{{ label }}</div>
+  {% if desc %}<div class="desc">{{ desc }}</div>{% endif %}
+</{{ 'a' if href else 'div' }}>
+{% endmacro %}
